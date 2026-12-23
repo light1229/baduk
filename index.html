@@ -98,7 +98,7 @@ button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 <div class="pl" id="pW"><i class="w"></i><div><b id="nW">White</b><small id="cW">Captures 0</small></div><span class="sc" id="sW"></span></div>
 </div>
 <div class="bar" id="bar"><div class="track"><div class="fill" id="barFill" style="width:50%"></div><div class="lab"><span id="barB">흑 50%</span><span id="barW">백 50%</span></div></div><div class="mid" id="barMid">형세 계산 중…</div></div>
-<div id="status">Black to play</div>
+<div class="strow" id="strow"><div id="status">Black to play</div><b id="mmClk"></b></div>
 <style>
 .board{position:relative;width:100%;aspect-ratio:1;max-height:calc(100svh - 120px);margin:0 auto;max-width:calc(100svh - 120px)}
 .board canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:6px;touch-action:none;box-shadow:0 6px 18px rgba(0,0,0,.25)}
@@ -154,7 +154,16 @@ button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .lbl{display:flex;align-items:center;gap:10px;margin-bottom:8px}.lbl>span{width:52px;font-size:13px;color:var(--mut)}
 .hint{font-size:13px;color:var(--mut);margin:8px 0 0}
 #scorePanel{display:none}
-#netBody .row button[data-n=claim]{white-space:normal;overflow-wrap:anywhere;line-height:1.25}.pl div{min-width:0}.pl b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#netBody .row button[data-n=claim]{white-space:normal;overflow-wrap:anywhere;line-height:1.25}.pl div{min-width:0}.pl b{overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}
+.mmhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px}.mmhead .netask{margin:0;font-size:16px}.mmrate{font-size:14px;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mmname{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 0;padding:8px 8px 8px 14px;border:1px solid var(--line);border-radius:12px}.mmname small{display:block;font-size:12px;color:var(--mut)}.mmname b{font-size:16px;font-weight:600;overflow-wrap:anywhere}.mmname button{flex:none;font-size:14px;padding:0 12px;min-height:40px;white-space:nowrap}
+#netBody .mmsep{margin:18px 0 8px;padding-top:16px;border-top:1px solid var(--line);font-size:16px}
+.strow{position:relative}#mmClk{position:absolute;right:6px;top:1px;font-size:22px;line-height:24px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--mut)}#mmClk.me{color:var(--ink)}#mmClk.low{color:var(--acc)}.strow.clk #status{padding-right:76px}
+.mmpill{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:none;align-items:center;gap:10px;max-width:calc(100vw - 24px);padding:6px 6px 6px 16px;border-radius:999px;background:var(--ink);color:var(--bg);font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.3);z-index:40}.mmpill.show{display:flex}.mmpill span{white-space:nowrap}.mmpill em{flex:none;white-space:nowrap;font-style:normal;font-variant-numeric:tabular-nums;opacity:.75}.mmpill button{min-height:36px;width:36px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;font-size:15px}
+.mmsheet{position:fixed;inset:0;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.45);z-index:50}.mmsheet.show{display:flex}
+.mmcard{width:100%;max-width:520px;padding:20px 18px calc(20px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;background:var(--card);color:var(--ink);box-shadow:0 -8px 30px rgba(0,0,0,.25)}.mmcard h2{margin:0 0 10px;font-size:20px;font-weight:700}.mmwho{margin:0;display:flex;align-items:baseline;justify-content:space-between;gap:10px}.mmwho b{font-size:17px;font-weight:600}.mmwho small{font-size:14px;color:var(--mut);white-space:nowrap}.mmsub{margin:4px 0 0;font-size:15px;color:var(--mut)}.mmcard .netask{margin:14px 0 0}
+.mmbar{height:4px;margin-top:14px;border-radius:2px;background:var(--line);overflow:hidden}.mmbar i{display:block;height:100%;background:var(--acc);transition:width .5s linear}
+@media (prefers-reduced-motion:reduce){.mmbar i{transition:none}}
 @media (max-width:345px){.seg button,.row button{font-size:14px;padding:0 4px}}
 </style>
 <div class="row" id="playRow">
@@ -3371,7 +3380,7 @@ const opp=c=>3-c;
 const $=id=>document.getElementById(id);
 function nbrs(i){const x=i%N,y=(i/N)|0,r=[];if(x>0)r.push(i-1);if(x<N-1)r.push(i+1);if(y>0)r.push(i-N);if(y<N-1)r.push(i+N);return r;}
 function group(b,i){const c=b[i],st=[i],seen=new Set([i]),libs=new Set();while(st.length){const p=st.pop();for(const q of nbrs(p)){if(b[q]===0)libs.add(q);else if(b[q]===c&&!seen.has(q)){seen.add(q);st.push(q);}}}return{stones:[...seen],libs};}
-function newGame(n,k,o){N=n;komi=k;if(o)foe=o;board=new Array(N*N).fill(0);turn=1;caps={1:0,2:0};ko=-1;last=-1;passes=0;phase='play';moveNo=0;hist=[];dead=new Set();pending=-1;result='';moves=[];setup=null;viewK=null;lastBotAt=0;cache.clear();expCache.clear();persistSoon();persistExpSoon();save();render();}
+function newGame(n,k,o){if(o&&!NET.quiet&&netLive()&&foe.net.mm&&!(o.net&&o.net.g===foe.net.g))mmForfeit();N=n;komi=k;if(o)foe=o;board=new Array(N*N).fill(0);turn=1;caps={1:0,2:0};ko=-1;last=-1;passes=0;phase='play';moveNo=0;hist=[];dead=new Set();pending=-1;result='';moves=[];setup=null;viewK=null;lastBotAt=0;cache.clear();expCache.clear();persistSoon();persistExpSoon();save();render();}
 function snap(){hist.push({board:board.slice(),turn,caps:{...caps},ko,last,passes,phase,moveNo,dead:[...dead],result,movesLen:moves.length});if(hist.length>800)hist.shift();}
 let noteUntil=0;
 function msg(t,err,hold){if(typeof t==='string')stEl.textContent=t;else{stEl.textContent='';t.forEach(x=>stEl.appendChild(x));}stEl.className=err?'err':'';if(hold)noteUntil=Date.now()+2500;}
@@ -3578,11 +3587,16 @@ function updateBar(){
   const L=Math.abs(e.leadB);
   $('barMid').textContent=(L<0.05?t('even'):t('ahead',e.leadB>0?1:2,L.toFixed(1)))+t('expect',e.B.toFixed(1),e.W.toFixed(1));
 }
+// stones that KataGo expects to end up as the other side's territory
+function kataDead(own){
+  const seen=new Uint8Array(N*N),out=new Set();
+  for(let i=0;i<N*N;i++){if(!board[i]||seen[i])continue;const g=group(board,i);let s=0;g.stones.forEach(p=>{seen[p]=1;s+=own[p];});const avg=s/g.stones.length;
+    if((board[i]===1&&avg>0)||(board[i]===2&&avg<0))g.stones.forEach(p=>out.add(p));}
+  return out;
+}
 function applyAutoDead(){
   const a=curView();if(!a||!a.own)return;
-  const own=a.own,seen=new Uint8Array(N*N);snap();dead=new Set();
-  for(let i=0;i<N*N;i++){if(!board[i]||seen[i])continue;const g=group(board,i);let s=0;g.stones.forEach(p=>{seen[p]=1;s+=own[p];});const avg=s/g.stones.length;
-    if((board[i]===1&&avg>0)||(board[i]===2&&avg<0))g.stones.forEach(p=>dead.add(p));}
+  snap();dead=kataDead(a.own);
   if(foe.net){foe.net.dv++;foe.net.ok=-1;foe.net.oppOk=false;}save();render(t('autoDone'));
 }
 function aiStatus(){
@@ -3681,7 +3695,7 @@ function liveReviewSuffix(){ // short label for the last move in the live status
 }
 function statusFor(s){
   if(viewK!==null)return reviewStatus();
-  if(result[0]==='R'&&phase==='done')return t('onResigned',+result[1]);
+  if(phase==='done'&&noCount()){const w=+result[1];return result[0]==='R'?t('onResigned',w):result[0]==='T'?t('mmTimed',w):t('mmAbort');}
   if(pending<0){const x=netLine();if(x)return x;}
   if(netTurn())return t('onWaitMove',oppName())+t('moveNo',moveNo+1);
   if(phase==='play'&&botTurn()){const sfx=liveReviewSuffix();const base=t('thinking',BOTS[foe.bot].name);return sfx?[document.createTextNode(base),...sfx]:base;}
@@ -3774,7 +3788,7 @@ function persistExp(){try{computeSigs();const keep=new Set(sigs),arr=[];for(cons
 function loadExp(){try{for(const[k,d]of JSON.parse(localStorage.getItem('baduk-exp')||'[]')){d.lines.forEach(l=>l.own=decOwn(l.own));expCache.set(k,d);}}catch(_){}}
 function loadCache(){try{const arr=JSON.parse(localStorage.getItem('baduk-rev')||'[]');for(const[k,e]of arr){if(e.own)e.own=decOwn(e.own);cache.set(k,e);}}catch(_){}}
 
-function render(note){if(NET.quiet)return;
+function render(note){
   if(NET.quiet)return;
   if(AC.open)return;
   $('info').textContent=t('info',N,komi,foe.net?oppName():foe.bot?BOTS[foe.bot].name:'');
@@ -3798,10 +3812,11 @@ function render(note){if(NET.quiet)return;
 }
 // buttons that mean something else in an online game, then the online panel
 function netUI(){
-  const on=!!foe.net;$('bUndo').style.display=on&&phase!=='play'?'none':'';$('bUndo').disabled=on&&!!foe.net.ask;
-  $('bFinish').textContent=on?t('onAgree'):t('finish');$('bFinish').disabled=on&&foe.net.ok===foe.net.dv;netRender();
+  const on=!!foe.net,mm=on&&!!foe.net.mm;$('bUndo').style.display=on&&(phase!=='play'||mm)?'none':'';$('bResume').disabled=mm&&foe.net.e>=2;$('bUndo').disabled=on&&!!foe.net.ask;
+  $('bFinish').textContent=on?t('onAgree'):t('finish');$('bFinish').disabled=on&&foe.net.ok===foe.net.dv;mmClock();netRender();
 }
-function curScore(){return phase!=='play'&&result[0]!=='R'?score():null;}
+const noCount=()=>/^[RTA]/.test(result); // resigned, lost on time or cancelled: nothing to count
+function curScore(){return phase!=='play'&&!noCount()?score():null;}
 function draw(s){
   const r=window.devicePixelRatio||1,W=cv.clientWidth;if(!W)return;cv.width=W*r;cv.height=W*r;ctx.setTransform(r,0,0,r,0,0);
   const viewing=viewK!==null;
@@ -3922,7 +3937,7 @@ function oppUI(){$('sideRow').style.display=selOpp?'flex':'none';$('oppHint').te
 $('gOpp').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('gOpp').querySelectorAll('button').forEach(o=>o.classList.remove('on'));b.classList.add('on');selOpp=b.dataset.v;oppUI();});
 document.querySelectorAll('#gOpp .av[data-av]').forEach(el=>paintAv(el,el.dataset.av));
 let armed=null;const bNew=$('bNew');
-bNew.onclick=()=>{if(moveNo>0&&phase!=='done'&&!armed){bNew.textContent=t('startSure');bNew.classList.add('on');armed=setTimeout(()=>{armed=null;bNew.textContent=t('start');bNew.classList.remove('on');},3000);return;}
+bNew.onclick=()=>{if(moveNo>0&&phase!=='done'&&!armed){bNew.textContent=t(netLive()&&foe.net.mm?'mmLeaveS':'startSure');bNew.classList.add('on');armed=setTimeout(()=>{armed=null;bNew.textContent=t('start');bNew.classList.remove('on');},3000);return;}
   clearTimeout(armed);armed=null;bNew.textContent=t('start');bNew.classList.remove('on');newGame(selSize,selKomi,{bot:selOpp,human:selOpp?selSide:1});window.scrollTo({top:0,behavior:'smooth'});};
 function save(){if(NET.quiet)return;netPub();try{localStorage.setItem('baduk-v1',JSON.stringify({N,board,turn,caps,ko,last,passes,phase,moveNo,hist:hist.slice(-300),dead:[...dead],komi,result,moves,setup,foe}));}catch(_){}}
 function load(){try{const s=JSON.parse(localStorage.getItem('baduk-v1'));if(!s||!s.board)return false;({N,board,turn,caps,ko,last,passes,phase,moveNo,komi,result}=s);hist=s.hist||[];dead=new Set(s.dead||[]);pending=-1;
@@ -4342,6 +4357,8 @@ const RELAYS = ['wss://mqtt.eclipseprojects.io/mqtt', 'wss://broker.emqx.io:8084
 const CODE_LET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I, O, 0, 1
 const newCode = () => { const a = new Uint8Array(6); crypto.getRandomValues(a); return [...a].map(x => CODE_LET[x % 32]).join(''); };
 const cleanCode = s => { const c = String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, ''); return c.length === 6 && [...c].every(x => CODE_LET.includes(x)) ? c : ''; };
+// a private room made by matchmaking (match.js) has a long secret instead of a code to type
+const isMM = c => typeof c === 'string' && /^m[0-9a-f]{40}$/.test(c), roomOk = c => isMM(c) || !!cleanCode(c);
 const showCode = c => c.slice(0, 3) + ' ' + c.slice(3);
 const canRelay = () => typeof WebSocket === 'function' && typeof crypto === 'object' && !!crypto.subtle;
 
@@ -4394,8 +4411,9 @@ function mqttLink(url, topic, onData, onState) {
   };
 }
 
-// The room for one code, with the same shape as the artifact's live room: presence(obj), onPeers(f), onConnection(f)
-async function codeRoom(code, relays) {
+// The room for one code, with the same shape as the artifact's live room: presence(obj), onPeers(f), onConnection(f).
+// presence also takes a function, which is asked again for every message. o.max: how many pages to keep track of
+async function codeRoom(code, o = {}) {
   const te = new TextEncoder(), td = new TextDecoder(), S = crypto.subtle;
   const base = await S.importKey('raw', te.encode('baduk-1v1 ' + code), 'PBKDF2', false, ['deriveBits']);
   const bits = new Uint8Array(await S.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: te.encode('baduk-1v1 room 1'), iterations: 60000 }, base, 384));
@@ -4405,8 +4423,9 @@ async function codeRoom(code, relays) {
   let seq = 0, mine = null, onP = null, onC = null, was = null, closed = false, bye = null, replyT = 0;
   const lock = async o => { const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await S.encrypt({ name: 'AES-GCM', iv }, key, te.encode(JSON.stringify(o)))), r = new Uint8Array(12 + c.length); r.set(iv); r.set(c, 12); return r; };
   const stamp = () => (seq = Math.max(seq + 1, Date.now()));
-  const say = async (hello, only) => { if (closed || !mine) return; const b = await lock({ s: sid, n: stamp(), h: hello ? 1 : 0, b: mine }); if (!closed) for (const L of only ? [only] : links) L.send(b); };
-  const tell = () => { if (onP && !closed) onP({ peers: [...others.values()].sort((a, b) => b.at - a.at).map(o => ({ peer: o.pid, presence: o.b, sameTab: false, kind: 'viewer' })) }); };
+  const say = async (hello, only) => { if (closed || !mine) return; const b = await lock({ s: sid, n: stamp(), h: hello ? 1 : 0, b: typeof mine === 'function' ? mine() : mine }); if (!closed) for (const L of only ? [only] : links) L.send(b); };
+  const tell = () => { if (onP && !closed) onP({ peers: [...others.values()].sort((a, b) => b.at - a.at).map(o => // newest first
+    ({ peer: o.pid, presence: o.b, sameTab: false, kind: 'viewer' })) }); };
   const state = () => { const v = links.some(L => L.up); if (v !== was) { was = v; if (onC) onC(v); } };
   const seen = new Set(), gone = new Set();
   async function hear(bytes) {
@@ -4417,11 +4436,11 @@ async function codeRoom(code, relays) {
     const pid = m.b && m.b.bdk && typeof m.b.bdk === 'object' && m.b.bdk.pid; if (typeof pid !== 'string' || pid.length > 20 || !Number.isFinite(m.n)) return;
     if (gone.has(m.s)) { if (!m.h) return; gone.delete(m.s); }
     const old = others.get(m.s); if (old && m.n <= old.n) return; // the same message through another relay, or an older one
-    if (!old && others.size >= 12) others.delete([...others].sort((a, b) => a[1].at - b[1].at)[0][0]);
+    if (!old && others.size >= (o.max || 12)) others.delete([...others].sort((a, b) => a[1].at - b[1].at)[0][0]);
     others.set(m.s, { pid, b: m.b, n: m.n, at: Date.now() }); tell();
-    if (m.h || !seen.has(m.s)) { seen.add(m.s); if (!replyT) replyT = setTimeout(() => { replyT = 0; say(false); }, 60); } // somebody new: show them where we are
+    if (m.h || !seen.has(m.s)) { seen.add(m.s); if (!replyT) replyT = setTimeout(() => { replyT = 0; say(false); }, 60 + Math.random() * (o.spread || 0)); } // somebody new: show them where we are
   }
-  for (const u of relays || RELAYS) { const L = mqttLink(u, topic, hear, () => { state(); if (L.up) say(true, L); }); links.push(L); }
+  for (const u of RELAYS) { const L = mqttLink(u, topic, hear, () => { state(); if (L.up) say(true, L); }); links.push(L); }
   const beat = setInterval(() => { const now = Date.now(); let cut = false; for (const [k, o] of others) if (now - o.at > 30000) { others.delete(k); cut = true; } if (cut) tell(); say(false); for (const L of links) L.ping(); }, 11000);
   const wake = () => { if (closed || document.visibilityState === 'hidden') return; const now = Date.now(); if (left) { left = false; bye = null; sid = netId(8); own.add(sid); newBye(); } for (const o of others.values()) o.at = Math.max(o.at, now - 19000); for (const L of links) L.wake(); say(true); };
   // leaving for the back/forward cache is not final: a page that returns says hello under a new name
@@ -4489,7 +4508,7 @@ if (!/^[a-z0-9]{12}$/.test(NET.pid)) { NET.pid = netId(12); try { localStorage.s
 const netLive = () => !!foe.net && phase !== 'done';
 const netTurn = () => !!foe.net && phase === 'play' && (turn !== foe.human || !!foe.net.lost || !!foe.net.wait);
 const cleanName = s => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').trim().slice(0, 16);
-const oppName = () => cleanName(foe.net && foe.net.on) || t('onAnon');
+const oppName = () => (foe.net && foe.net.mm && goodAl(foe.net.mm.al) ? aliasText(foe.net.mm.al) : '') || cleanName(foe.net && foe.net.on) || t('onAnon');
 
 const enc2 = a => a.map(v => v.toString(36).padStart(2, '0')).join('');
 const dec2 = (s, n) => { if (typeof s !== 'string' || s.length % 2 || s.length > 2400 || /[^0-9a-z]/.test(s)) return null; const o = []; for (let i = 0; i < s.length; i += 2) { const v = parseInt(s.slice(i, i + 2), 36); if (!(v >= 0 && v <= n)) return null; o.push(v); } return o; };
@@ -4498,10 +4517,10 @@ const mvCode = () => enc2(moves.map(m => (m.loc < 0 ? N * N : m.loc)));
 // The unfinished online game is also kept apart from the board, so starting something else does not lose it
 const oldGame = () => { try { const o = JSON.parse(localStorage.getItem('baduk-net') || 'null'); return o && goodGame(o.gm) && Date.now() - o.at < 7 * 864e5 ? o : null; } catch (_) { return null; } };
 const setOld = o => { try { if (o) localStorage.setItem('baduk-net', JSON.stringify(o)); else localStorage.removeItem('baduk-net'); } catch (_) {} };
-function netKeep(gm) { const G = foe.net; if (!G) return; if (phase === 'done' || G.lost) { const o = oldGame(); if (o && o.gm.g === G.g) setOld(null); } else setOld({ gm, c: G.c || '', on: G.on, at: Date.now() }); }
+function netKeep(gm) { const G = foe.net; if (!G || G.mm) return; if (phase === 'done' || G.lost) { const o = oldGame(); if (o && o.gm.g === G.g) setOld(null); } else setOld({ gm, c: G.c || '', on: G.on, at: Date.now() }); }
 function netPub() {
   if (NET.quiet) return;
-  const me = { v: 1, bv: NET_BUILD, pid: NET.pid, nm: cleanName(NET.name) }; if (NET.seek) me.seek = NET.seek; if (NET.join) me.join = NET.join;
+  const me = { v: 1, bv: NET_BUILD, pid: NET.pid, nm: isMM(NET.code) ? '' : cleanName(NET.name) }; if (isMM(NET.code)) { me.al = mmMe.al; me.r = mmMe.r; mmStamp(); } if (NET.seek) me.seek = NET.seek; if (NET.join) me.join = NET.join;
   const G = foe.net; if (G && !G.lost) me.gm = { g: G.g, h: G.h, w: G.w, sv: G.sv || 0, on: G.on, nx: G.nx || '', dn: phase === 'done' ? result : '', N, k: komi, hc: G.hc, e: G.e, m: mvCode(), dd: phase === 'play' ? '' : enc2([...dead].sort((a, b) => a - b)), dv: G.dv, ok: G.ok, rs: G.rs || 0, ask: G.ask || null, no: G.no || '' };
   netKeep(me.gm); if (!NET.room) return;
   const s = JSON.stringify(me); if (s === NET.sent) return; NET.sent = s;
@@ -4509,6 +4528,7 @@ function netPub() {
 }
 // ---- starting
 function netReady() { // clear the way for an online game
+  if (MM.on) mmStop('');
   setLink(NET.code);
   Object.assign(NET, { seek: null, join: null, note: '', auto: false, invite: '', asked: null, knock: null, behind: 0, slow: false }); codeSaved(null);
   if (AC.open) setMode(false);
@@ -4525,13 +4545,13 @@ function netRestore(R, seat, on, new1) {
   save(); render(); window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function netReplay(L) { for (const v of L) { if (phase !== 'play') break; const n = moves.length; if (v === N * N) pass(); else play(v); if (moves.length === n) break; } }
-function netStart(o) { // o: { g, h, w, N, k, hc, on }
+function netStart(o) { // o: { g, h, w, N, k, hc, on, mm }
   const mine = o.h === NET.pid ? o.hc : 3 - o.hc; netReady();
-  newGame(o.N, o.k, { bot: '', human: mine, net: { g: o.g, h: o.h, w: o.w, hc: o.hc, opp: o.h === NET.pid ? o.w : o.h, on: cleanName(o.on), c: NET.code, sv: 0, e: 0, dv: 0, ok: -1, rs: 0, ask: null, no: '', seen: false } });
+  newGame(o.N, o.k, { bot: '', human: mine, net: { g: o.g, h: o.h, w: o.w, hc: o.hc, opp: o.h === NET.pid ? o.w : o.h, on: cleanName(o.on), c: NET.code, sv: 0, e: 0, dv: 0, ok: -1, rs: 0, ask: null, no: '', seen: false, ...(o.mm ? { mm: { ...o.mm, mr: mmMe.r, at: Date.now() } } : {}) } });
   netPub(); window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function aiButtons() { for (const [k, id] of [['hints', 'bHints'], ['terr', 'bTerr'], ['review', 'bRev']]) { const b = $(id); b.classList.toggle('on', AI[k]); b.setAttribute('aria-pressed', AI[k] ? 'true' : 'false'); } }
-function netHost() { const c = NET.side || (Math.random() < 0.5 ? 1 : 2); NET.join = null; NET.note = ''; NET.seek = { g: netId(8), N: NET.size, k: 6.5, c }; if (NET.mode === 'code') { const x = newCode(); codeSaved({ code: x, seek: NET.seek, at: Date.now() }); codeOpen(x); } netPub(); netRender(); }
+function netHost() { if (MM.on) mmStop(''); const c = NET.side || (Math.random() < 0.5 ? 1 : 2); NET.join = null; NET.note = ''; NET.seek = { g: netId(8), N: NET.size, k: 6.5, c }; if (NET.mode === 'code') { const x = newCode(); codeSaved({ code: x, seek: NET.seek, at: Date.now() }); codeOpen(x); } netPub(); netRender(); }
 // a game as another player publishes it: enough to put it on this board
 const goodGame = r => !!r && typeof r === 'object' && [9, 13, 19].includes(r.N) && r.k === 6.5 && (r.hc === 1 || r.hc === 2) && Number.isInteger(r.e) && [r.g, r.h, r.w].every(x => typeof x === 'string' && x.length > 0 && x.length <= 20) && !!dec2(r.m, r.N * r.N);
 const goodSeek = s => !!s && [9, 13, 19].includes(s.N) && /^[a-z0-9]{8}$/.test(s.g) && (s.c === 1 || s.c === 2);
@@ -4553,7 +4573,7 @@ function liveHere(all) {
 function netHear() {
   const inRoom = NET.peers.filter(p => p.presence && p.presence.bdk && typeof p.presence.bdk === 'object' && typeof p.presence.bdk.pid === 'string'), all = inRoom.filter(p => p.presence.bdk.pid !== NET.pid).map(p => p.presence.bdk);
   // somebody joins the game I host: first come, first served
-  if (NET.seek) { const j = all.find(b => b.join === NET.seek.g); if (j) { const s = NET.seek; netStart({ g: s.g, h: NET.pid, w: j.pid, N: s.N, k: s.k, hc: s.c, on: j.nm }); return; } }
+  if (NET.seek) { const j = all.find(b => b.join === NET.seek.g); if (j) { const s = NET.seek; netStart({ g: s.g, h: NET.pid, w: j.pid, N: s.N, k: s.k, hc: s.c, on: j.nm, mm: mmOf(j) }); return; } }
   // joining by code: take the seat that is offered, or go back to my own game that is still running
   if (NET.auto && !NET.join) {
     const h = all.find(b => goodSeek(b.seek)); NET.games = liveHere(all); NET.over = !NET.games.length && all.some(b => goodGame(b.gm) && !!b.gm.dn);
@@ -4562,7 +4582,7 @@ function netHear() {
   }
   if (NET.join) {
     const h = all.find(b => b.gm && b.gm.g === NET.join && b.gm.h === b.pid);
-    if (h) { const G = h.gm; if (G.w === NET.pid && goodGame(G)) { netStart({ g: G.g, h: G.h, w: G.w, N: G.N, k: G.k, hc: G.hc, on: h.nm }); netHear(); return; } NET.join = null; netPub(); }
+    if (h) { const G = h.gm; if (G.w === NET.pid && goodGame(G)) { netStart({ g: G.g, h: G.h, w: G.w, N: G.N, k: G.k, hc: G.hc, on: h.nm, mm: mmOf(h) }); netHear(); return; } NET.join = null; netPub(); }
     else if (Date.now() - NET.joinAt > 15000) { NET.join = null; netPub(); }
   }
   if (foe.net) netGame(foe.net, all, inRoom.filter(p => p.presence.bdk.pid === NET.pid && !p.sameTab).map(p => p.presence.bdk));
@@ -4574,7 +4594,7 @@ function netGame(G, all, own) {
   for (const b of own) if (goodGame(b.gm) && b.gm.g === G.g) netSync(G, b.gm, true);
   let here = all.filter(b => b.pid === G.opp);
   // The other player back from a new browser or phone: at once if the old page is gone, otherwise only if I say so
-  if (!G.lost) {
+  if (!G.lost && !G.mm) {
     const c = inG.find(b => b.pid !== G.opp && b.gm[his] === b.pid && b.pid !== G.nx && (svOf(b.gm) > G.sv || (svOf(b.gm) === G.sv && !here.length && !(G.out || []).includes(b.pid))));
     if (c && !here.length) { netAccept(c); here = all.filter(b => b.pid === G.opp); } else NET.knock = c ? { pid: c.pid, nm: cleanName(c.nm) } : null;
   } else NET.knock = null;
@@ -4617,7 +4637,7 @@ function netSync(G, R, own) {
   if (phase === 'done' || R.N !== N) return;
   const L = dec2(R.m, N * N); if (!L || L.length > 1000) return;
   let mine = gameList(), changed = false;
-  if (typeof R.dn === 'string' && /^(R[12]|-?\d{1,3}(\.\d)?)$/.test(R.dn)) { // finished over there
+  if (typeof R.dn === 'string' && /^([RT][12]|A0|-?\d{1,3}(\.\d)?)$/.test(R.dn)) { // finished over there
     if (!L.every((v, i) => v === mine[i]) && !netAdopt(G, R.e, L, mine)) return; const d = dec2(R.dd, N * N - 1); if (d && phase === 'score') dead = new Set(d.filter(i => board[i])); netEnd(R.dn); return;
   }
   if (netNewer(R.e, L, G, mine, own)) { if (!netAdopt(G, R.e, L, mine)) return; changed = true; }
@@ -4642,19 +4662,21 @@ function netTick() {
 }
 setInterval(netTick, 1500);
 function netShow() { save(); netPub(); render(); }
-function netEnd(r) { snap(); result = r; phase = 'done'; pending = -1; viewK = null; NET.asked = null; if (foe.net) foe.net.ask = null; try { const a = JSON.parse(localStorage.getItem('baduk-ai') || '{}'); AI.hints = !!a.hints; AI.terr = !!a.terr; AI.review = a.review === undefined ? true : !!a.review; } catch (_) {} aiButtons(); netShow(); }
+function netEnd(r) { snap(); mmRate(r); result = r; phase = 'done'; pending = -1; viewK = null; NET.asked = null; if (foe.net) foe.net.ask = null; try { const a = JSON.parse(localStorage.getItem('baduk-ai') || '{}'); AI.hints = !!a.hints; AI.terr = !!a.terr; AI.review = a.review === undefined ? true : !!a.review; } catch (_) {} aiButtons(); netShow(); }
 // ---- what the player does
 // what the line above the board says when the online game needs attention
 function netLine() {
   const G = foe.net; if (!G || phase === 'done') return ''; if (G.lost) return G.denied ? t('onNoLet', oppName()) : t('onMoved'); if (NET.state === 'conn') return t('onLostC'); if (NET.state !== 'on') return '';
   if (G.wait) return NET.oppHere ? t('onLetWait', oppName()) : t('onAwayF', oppName()); if (NET.knock) return t('onKnock', NET.knock.nm || oppName()) + t('onBelow'); if (NET.asked) return t('onAsk', oppName()) + t('onBelow');
+  if (G.mm && (!NET.oppHere || NET.oppLeft) && NET.settled) return phase === 'play' && turn !== foe.human ? t('mmAwayS', oppName()) : t('onAwayF', oppName());
   if ((!NET.oppHere || NET.oppLeft) && NET.settled) return NET.mode === 'code' && codeLink() ? t('onAway', oppName()) : t('onAwayF', oppName());
   return NET.slow ? t('onSending') : '';
 }
 const netOut = () => !!foe.net && (!!foe.net.lost || !!foe.net.wait);
-function netUndo() { const G = foe.net; if (phase !== 'play' || G.ask || netOut()) return; let k = moves.length - 1; while (k >= 0 && moves[k].pla !== foe.human) k--; if (k < 0) { msg(t('onNothing'), false, true); return; } G.ask = { id: netId(5), e: G.e + 1, to: k }; NET.note = ''; netShow(); }
+function netUndo() { const G = foe.net; if (G.mm) { msg(t('mmNoUndo'), false, true); return; } if (phase !== 'play' || G.ask || netOut()) return; let k = moves.length - 1; while (k >= 0 && moves[k].pla !== foe.human) k--; if (k < 0) { msg(t('onNothing'), false, true); return; } G.ask = { id: netId(5), e: G.e + 1, to: k }; NET.note = ''; netShow(); }
 function netAnswer(yes) { const G = foe.net, a = NET.asked; NET.asked = null; if (!a) return; if (yes) { const L = moves.slice(0, a.to).map(m => (m.loc < 0 ? N * N : m.loc)); netRebuild(L); G.e = a.e; G.dv = 0; G.ok = -1; G.ask = null; } else G.no = a.id; netShow(); }
-function netResume() { if (netOut()) return; const G = foe.net, L = moves.slice(0, -2).map(m => (m.loc < 0 ? N * N : m.loc)); netRebuild(L); Object.assign(G, { e: G.e + 1, dv: 0, ok: -1, ask: null }); netShow(); }
+function netResume() { if (netOut() || (foe.net.mm && foe.net.e >= 2)) return; // a quick match can be resumed twice, not for ever
+  const G = foe.net, L = moves.slice(0, -2).map(m => (m.loc < 0 ? N * N : m.loc)); netRebuild(L); Object.assign(G, { e: G.e + 1, dv: 0, ok: -1, ask: null }); netShow(); }
 function netAgree() { if (netOut()) return; const G = foe.net; G.ok = G.dv; netShow(); netHear(); }
 function netDead() { if (netOut()) return; const G = foe.net; G.dv++; G.ok = -1; G.oppOk = false; netShow(); }
 // taking a seat again
@@ -4669,9 +4691,9 @@ function netResign() { if (netOut()) return; if (!resignT) { resignT = setTimeou
 
 // ---- rooms by game code (relay.js)
 const codeOfLink = () => cleanCode((location.hash || '').slice(1));
-const codeLink = () => (/^https?:$/.test(location.protocol) ? location.origin + location.pathname + '#' + NET.code : '');
+const codeLink = () => (/^https?:$/.test(location.protocol) ? location.origin + location.pathname + '#' + NET.code : '').replace(/^.*#(m[0-9a-f]{40})?$/, ''); // nothing to share for a matchmade game
 // The address keeps the code while a game is on, so reloading, a restored tab or sharing the page leads back to the game
-const setLink = c => { if (NET.mode === 'code') try { history.replaceState(null, '', location.pathname + location.search + (c ? '#' + c : '')); } catch (_) {} };
+const setLink = c => { if (NET.mode === 'code') try { history.replaceState(null, '', location.pathname + location.search + (c && !isMM(c) ? '#' + c : '')); } catch (_) {} };
 const codeSaved = o => { try { if (o) localStorage.setItem('baduk-host', JSON.stringify(o)); else localStorage.removeItem('baduk-host'); } catch (_) {} }; // so waiting for a friend survives a reload
 async function codeOpen(code) {
   const k = ++NET.tok; if (NET.room) { NET.room.close(); NET.room = null; }
@@ -4679,13 +4701,17 @@ async function codeOpen(code) {
   let room = null; try { room = await codeRoom(code); } catch (_) {}
   if (k !== NET.tok) { if (room) room.close(); return; }
   if (!room) { NET.mode = NET.state = 'none'; netRender(); return; }
+  roomUse(room);
+}
+function roomUse(room) {
   NET.room = room;
-  room.onConnection(c => { if (NET.room !== room) return; NET.state = c ? 'on' : 'conn'; NET.since = Date.now(); if (!c) NET.settled = false; else setTimeout(() => { if (NET.room === room) { NET.settled = true; netRender(); } }, 4000); netRender(); for (const w of [9000, 16000]) setTimeout(netRender, w); });
+  room.onConnection(c => { if (NET.room !== room) return; NET.state = c ? 'on' : 'conn'; NET.since = Date.now(); if (c) NET.onAt = Date.now(); if (!c) NET.settled = false; else setTimeout(() => { if (NET.room === room) { NET.settled = true; netRender(); } }, 4000); netRender(); for (const w of [9000, 16000]) setTimeout(netRender, w); });
   room.onPeers(ch => { if (NET.room !== room) return; NET.peers = ch.peers; NET.self = ch.peers.some(p => p.peer === NET.pid); netHear(); });
   netPub(); netRender();
 }
-function codeClose() { setLink(''); NET.tok++; if (NET.room) NET.room.close(); Object.assign(NET, { room: null, code: '', seek: null, join: null, auto: false, peers: [], state: 'idle', oppHere: false, oppLeft: false, games: [], knock: null, slow: false, note: '' }); codeSaved(null); if (netLive() && cleanCode(foe.net.c)) codeOpen(foe.net.c); netRender(); } // an online game still on the board picks up again
+function codeClose() { setLink(''); NET.tok++; if (NET.room) NET.room.close(); Object.assign(NET, { room: null, code: '', seek: null, join: null, auto: false, peers: [], state: 'idle', oppHere: false, oppLeft: false, games: [], knock: null, slow: false, note: '' }); codeSaved(null); if (netLive() && roomOk(foe.net.c)) codeOpen(foe.net.c); netRender(); } // an online game still on the board picks up again
 function codeJoin(code) {
+  if (MM.on) mmStop('');
   if (netLive() && foe.net.c === code) { NET.invite = NET.typed = ''; codeOpen(code); return; } const o = oldGame(); if (o && o.c === code && seatOf(o.gm, NET.pid)) { NET.typed = ''; netBack(o); return; } // my own unfinished game
   NET.invite = ''; NET.typed = ''; NET.seek = null; NET.join = null; NET.auto = true; NET.note = ''; codeSaved(null); codeOpen(code); }
 async function copyText(x, btn) {
@@ -4700,8 +4726,8 @@ async function codeShare(btn) {
 // keep the screen on during an online game, and mark the tab when it is your turn
 let wakeL = null, wakeBusy = false, wakeNo = 0; const TITLE = document.title;
 async function netAwake() {
-  document.title = document.hidden && netLive() && phase === 'play' && !netTurn() ? '● ' + t('onYourMove') : TITLE;
-  const want = netLive() && !document.hidden; if (wakeBusy || NET.mode !== 'code' || !navigator.wakeLock || want === !!wakeL || (want && Date.now() - wakeNo < 300000)) return; wakeBusy = true;
+  if (!MM.pair) document.title = document.hidden && netLive() && phase === 'play' && !netTurn() ? '● ' + t('onYourMove') : TITLE;
+  const want = (netLive() || MM.on) && !document.hidden; if (wakeBusy || NET.mode !== 'code' || !navigator.wakeLock || want === !!wakeL || (want && Date.now() - wakeNo < 300000)) return; wakeBusy = true;
   try { if (want) { wakeL = await navigator.wakeLock.request('screen'); wakeL.addEventListener('release', () => { wakeL = null; }); } else { const w = wakeL; wakeL = null; await w.release(); } } catch (_) { wakeNo = Date.now(); } wakeBusy = false;
 }
 document.addEventListener('visibilitychange', netAwake);
@@ -4713,10 +4739,10 @@ function netRender() {
   $('tabPlay').classList.toggle('ping', AC.open && ((netLive() && !netTurn()) || !!NET.invite));
   const G = foe.net, byCode = NET.mode === 'code', meet = byCode && (NET.invite || NET.auto);
   if (byCode && NET.room && !G && !NET.seek && !NET.auto) { if (!NET.closing) NET.closing = setTimeout(() => { NET.closing = 0; if (NET.room && !foe.net && !NET.seek && !NET.auto) codeClose(); }, 1200); } // left for a game of your own
-  { const P = $('netPanel'), anchor = meet ? $('info') : G && (netLive() || NET.room) ? $('bPass').parentElement : null; if (anchor ? anchor.nextElementSibling !== P : P.nextElementSibling !== $('ngPanel')) { if (anchor) anchor.after(P); else $('ngPanel').before(P); } }
+  { const P = $('netPanel'), anchor = meet ? $('info') : (G && (netLive() || NET.room)) || (byCode && moveNo === 0) ? $('bPass').parentElement : null; if (anchor ? anchor.nextElementSibling !== P : P.nextElementSibling !== $('ngPanel')) { if (anchor) anchor.after(P); else $('ngPanel').before(P); } }
   const box = $('netBody'), act = document.activeElement && document.activeElement.id; if (!box || AC.open || act === 'netName' || act === 'netCode') return;
   const wait = Date.now() - NET.since, late = NET.state === 'conn' && wait > 8000, quiet = NET.auto && wait > 15000 && !NET.join, old = oldGame(), oldOk = !!old && !!seatOf(old.gm, NET.pid) && !(G && G.g === old.gm.g) && (byCode ? !!cleanCode(old.c) : !old.c);
-  const sig = JSON.stringify([LANG, NET.mode, NET.state, NET.code, NET.auto, NET.invite, NET.games.map(x => [x.R.g, x.R.h, x.R.w, x.free, x.nm, x.R.m.length]), NET.over, NET.self, NET.knock, NET.slow, NET.older, NET.newer, NET.settled, oldOk && old.gm.m.length, late, quiet, NET.seek, NET.join, NET.note, NET.noteAt === moves.length, NET.asked, NET.size, NET.side, !!resignT, phase, G || 0, NET.oppHere, NET.oppLeft, netTurn(), moveNo > 0, NET.peers.map(p => p.peer + JSON.stringify((p.presence.bdk || {}).seek || 0) + ((p.presence.bdk || {}).nm || '')), byCode ? 0 : liveHere(NET.peers.map(p => p.presence && p.presence.bdk).filter(b => b && typeof b === 'object' && b.pid !== NET.pid)).map(x => [x.R.g, x.free, x.nm])]); if (sig === NET.sig) return; NET.sig = sig;
+  const sig = JSON.stringify([LANG, MM.on, MM.up, MM.note, MM.on && MM.list.length, mmMe, NET.mode, NET.state, NET.code, NET.auto, NET.invite, NET.games.map(x => [x.R.g, x.R.h, x.R.w, x.free, x.nm, x.R.m.length]), NET.over, NET.self, NET.knock, NET.slow, NET.older, NET.newer, NET.settled, oldOk && old.gm.m.length, late, quiet, NET.seek, NET.join, NET.note, NET.noteAt === moves.length, NET.asked, NET.size, NET.side, !!resignT, phase, G || 0, NET.oppHere, NET.oppLeft, netTurn(), moveNo > 0, NET.peers.map(p => p.peer + JSON.stringify((p.presence.bdk || {}).seek || 0) + ((p.presence.bdk || {}).nm || '')), byCode ? 0 : liveHere(NET.peers.map(p => p.presence && p.presence.bdk).filter(b => b && typeof b === 'object' && b.pid !== NET.pid)).map(x => [x.R.g, x.free, x.nm])]); if (sig === NET.sig) return; NET.sig = sig;
   box.textContent = '';
   const E = acEl, row = (...x) => { const r = E('div', 'row'); r.style.margin = '8px 0 0'; r.append(...x); return r; }, say = (x, cls) => box.append(E('p', cls || 'hint', x));
   const B = (txt, fn, cls) => acBtn(txt, e => { const a = document.activeElement; if (a && a.tagName === 'INPUT') a.blur(); fn(e.currentTarget); }, cls); // iPhones keep the text field focused when a button is tapped
@@ -4726,7 +4752,7 @@ function netRender() {
   const tag = (b, n) => { b.dataset.n = n; return b; }, who = (nm, c) => (nm ? (LANG === 'ko' ? nm + ' 님' : nm) : BW(c)), seatC = (R, x) => (x === 'h' ? R.hc : 3 - R.hc), whoIn = (x, st) => who(x.nm[x.R[st]], seatC(x.R, st)), backAs = (x, st, cls) => tag(B(t('onBackAs', whoIn(x, st)), () => netClaim(x, st), cls), 'claim');
   const oldCard = () => { if (!oldOk) return; const d = E('div', 'netgame'), x = E('div'), st = seatOf(old.gm, NET.pid); x.append(E('b', '', t('onOld', cleanName(old.on) || t('onAnon'), old.gm.m.length / 2)), E('small', '', old.gm.N + '×' + old.gm.N + ' · ' + BW(seatC(old.gm, st)))); d.append(x, tag(B(t('onCont'), () => netBack(oldGame() || old), 'on'), 'cont')); box.append(d); };
   const seats = words => { for (const p of others) { const b = p.presence.bdk, s = b && b.seek; if (!goodSeek(s)) continue;
-    const d = E('div', 'netgame'), x = E('div'), nm = cleanName(b.nm) || t('onAnon'); x.append(E('b', '', words ? words(nm) : nm), E('small', '', t('onSeek', s.N, 6.5, 3 - s.c))); const j = B(NET.join === s.g ? t('onJoining') : t('onJoin'), () => { NET.seek = null; NET.join = s.g; NET.joinAt = Date.now(); netPub(); netRender(); netHear(); setTimeout(netHear, 15500); }, 'on'); j.disabled = NET.join === s.g; d.append(x, j); box.append(d); } };
+    const d = E('div', 'netgame'), x = E('div'), nm = peerNm(b); x.append(E('b', '', words ? words(nm) : nm), E('small', '', t('onSeek', s.N, 6.5, 3 - s.c))); const j = B(NET.join === s.g ? t('onJoining') : t('onJoin'), () => { NET.seek = null; NET.join = s.g; NET.joinAt = Date.now(); netPub(); netRender(); netHear(); setTimeout(netHear, 15500); }, 'on'); j.disabled = NET.join === s.g; d.append(x, j); box.append(d); } };
 
   if (byCode && NET.invite) { // opened a friend's link
     say(t('onCard', showCode(NET.invite)), 'netask'); const n = nameField(); n.style.marginTop = '10px'; box.append(n);
@@ -4744,20 +4770,22 @@ function netRender() {
     if (NET.over) say(t('onOverC'), 'netask'); else if (NET.self && !others.length) say(t('onSelf'), 'netask'); else if (quiet && NET.state === 'on') say(t('onNobody'));
     box.append(row(B(t('onCancel'), codeClose))); return;
   }
-  if (G && phase === 'done' && byCode && !NET.room) say(t('onOver'));
+  if (byCode && MM.on) { mmPanel(box, { E, B, row, say, status, tag }); return; } // looking for an opponent
+  if (G && phase === 'done' && byCode && !NET.room) { if (G.mm && G.mm.d) say(t('mmElo', G.mm.d[0], G.mm.d[1]), 'netask'); say(t('onOver')); }
   else if (G && phase !== 'done' && (G.lost || G.wait)) { // my seat is somewhere else, or not confirmed yet
     status(false, G.denied ? t('onNoLet', oppName()) : G.lost ? t('onMoved') : NET.state !== 'on' ? (late && byCode ? t('onOffline') : t('onConn')) : NET.oppHere ? t('onLetWait', oppName()) : t('onOff', oppName())); if (G.wait && NET.older) say(t('onOlder', oppName()), 'netask');
     box.append(G.lost && !G.denied ? row(B(t('onLeave'), netDrop), tag(B(t('onContHere'), netTake, 'on'), 'take')) : row(B(t('onLeave'), netDrop))); return;
   }
   else if (G) {
-    status(NET.oppHere && !NET.oppLeft, NET.state === 'none' ? t(byCode || NET.mode === 'none' ? 'onNoSec' : 'onNo') : NET.state === 'conn' ? (late && byCode ? t('onOffline') : t('onConn')) : NET.oppLeft ? t('onLeft', oppName()) : NET.oppHere ? t('onOn', oppName()) : t('onOff', oppName()));
+    status(NET.oppHere && !NET.oppLeft, NET.state === 'none' ? t(byCode || NET.mode === 'none' ? 'onNoSec' : 'onNo') : NET.state === 'conn' ? (late && byCode ? t('onOffline') : t('onConn')) : NET.oppLeft ? t('onLeft', oppName()) : NET.oppHere ? t('onOn', oppName()) : G.mm ? (phase === 'done' ? t('onAwayF', oppName()) : t('mmAwayS', oppName())) : t('onOff', oppName()));
     if (phase === 'done') {
-      say(t('onOver'));
+      if (G.mm && G.mm.d) say(t('mmElo', G.mm.d[0], G.mm.d[1]), 'netask'); say(t('onOver'));
+      if (G.mm && byCode && NET.room) box.append(row(tag(B(t('mmAgain'), () => { codeClose(); mmStart(); }, 'on'), 'mmagain')));
       if (byCode && NET.room) {
         seats(n => t('onWants', n));
         if (NET.seek) { say(t('onWait'), 'netask'); box.append(row(B(t('onCancel'), () => { NET.seek = null; netPub(); netRender(); }))); }
         else if (others.some(p => goodSeek((p.presence.bdk || {}).seek))) box.append(row(B(t('onLeave'), codeClose)));
-        else { say(t('onSwap')); box.append(row(B(t('onLeave'), codeClose), B(t('onRematch'), () => { NET.join = null; NET.seek = { g: netId(8), N, k: 6.5, c: 3 - foe.human }; netPub(); netRender(); }, 'on'))); }
+        else { say(t('onSwap')); box.append(row(B(t('onLeave'), codeClose), B(t('onRematch'), () => { NET.join = null; NET.seek = { g: netId(8), N, k: 6.5, c: 3 - foe.human }; netPub(); netRender(); }, G.mm ? '' : 'on'))); }
         return;
       }
     } else {
@@ -4768,6 +4796,7 @@ function netRender() {
         if (NET.state === 'on' && NET.settled && (!NET.oppHere || NET.oppLeft)) { say(t('onGone')); box.append(E('div', 'netcode small', showCode(G.c)), codeLink() ? row(B(t('onCopy'), b => copyText(G.c, b)), B(t('onLink'), codeShare, 'on')) : row(B(t('onCopy'), b => copyText(G.c, b), 'on'))); }
         else say(t('onCode1', showCode(G.c)));
       }
+      if (G.mm) { if (phase === 'score') { const x = E('p', 'hint'); x.id = 'mmLeft'; box.append(x); mmClock(); } else say(t('mmRule', MM_LIMIT[N])); }
       if (NET.asked) { say(t('onAsk', oppName()), 'netask'); box.append(row(B(t('onNoB'), () => netAnswer(false)), B(t('onYes'), () => netAnswer(true), 'on'))); }
       else if (G.ask) say(t('onAsked')); else if (NET.note && NET.noteAt === moves.length) say(t(NET.note));
       if (phase === 'score') say(G.ok === G.dv ? t('onAgreeWait') : G.oppOk ? t('onAgreeAsk', oppName()) : '', 'netask');
@@ -4783,6 +4812,7 @@ function netRender() {
   if (!byCode && NET.state !== 'on') { if (!G) say(NET.state === 'conn' ? t('onConn') : t(NET.mode === 'none' ? 'onNoSec' : 'onNo')); return; }
   const pick = (opts, cur, set) => { const s = E('div', 'seg'); for (const [v, l] of opts) { const b = B(l, () => { set(v); NET.sig = ''; netRender(); }, v === cur ? 'on' : ''); b.setAttribute('aria-pressed', String(v === cur)); s.append(b); } return s; };
   const setup1 = () => { const l1 = E('div', 'lbl'), l2 = E('div', 'lbl'); l1.append(E('span', '', t('board')), pick([[9, '9×9'], [13, '13×13'], [19, '19×19']], NET.size, v => NET.size = v)); l2.append(E('span', '', t('youPlay')), pick([[0, t('onRand')], [1, BW(1)], [2, BW(2)]], NET.side, v => NET.side = v)); box.append(l1, l2); };
+  if (byCode) { mmLobby(box, { E, B, row, say, tag }); const h = E('p', 'netask mmsep', t('mmFriend')); box.append(h); }
   box.append(nameField());
   oldCard();
   if (byCode) {
@@ -4804,7 +4834,7 @@ async function netConnect() {
     NET.mode = canRelay() ? 'code' : 'none'; NET.state = NET.mode === 'code' ? 'idle' : 'none'; if (NET.mode === 'none') { netRender(); return; }
     const link = codeOfLink(); let h = null; try { h = JSON.parse(localStorage.getItem('baduk-host') || 'null'); } catch (_) {}
     const mine = h && cleanCode(h.code) && goodSeek(h.seek) && Date.now() - h.at < 3 * 3600e3 ? h : null, old = oldGame(), busy = moveNo > 0 && phase !== 'done';
-    if (netLive() && cleanCode(foe.net.c)) { const c = foe.net.c; if (link && link !== c) NET.invite = link; codeOpen(c); }
+    if (netLive() && roomOk(foe.net.c)) { const c = foe.net.c; if (link && link !== c) NET.invite = link; codeOpen(c); }
     else if (link && old && old.c === link && !busy && seatOf(old.gm, NET.pid)) netBack(old);
     else if (link && foe.net && foe.net.c === link) codeOpen(link); // finished: a rematch may be waiting
     else if (link && !(mine && mine.code === link)) NET.invite = link;
@@ -4820,6 +4850,190 @@ async function netConnect() {
   room.onConnection(c => { if (!NET.room) return; NET.state = c ? 'on' : 'conn'; if (!c) NET.settled = false; else setTimeout(() => { NET.settled = true; netRender(); }, 4000); netRender(); }, dead1);
   room.onPeers(ch => { NET.peers = ch.peers.slice(); netHear(); }, dead1);
   netPub();
+}
+
+// ---------------------------------------------------------------- quick match: matchmaking without a server (website, downloaded file)
+// Everyone who is looking sits in one public relay room and publishes a small card: a made-up name, rating, boards, how long
+// they have waited and whom they would like to play. All phones work out the same pairing from the same cards (closest rating
+// first, and the longer somebody waits the wider the gap may be). Two players who pick each other move to a private room whose
+// key only the two of them can work out (ECDH), both tap Play, and the game starts there. No free text ever reaches a stranger.
+Object.assign(STR, {
+  mmT: ['Quick match', '빠른 대국'], mmFriend: ['Play a friend', '친구와 두기'], mmFind: ['Find an opponent', '상대 찾기'], mmNew: ['New name', '이름 바꾸기'],
+  mmYou: ['You are', '내 별명'], mmRate: [r => 'Rating ' + r, r => '레이팅 ' + r],
+  mmAbout: ['Pairs you with someone else who is looking on this site right now, closest rating first. They only see this made-up name, and there is no chat. Your rating is kept on this phone.', '지금 이 사이트에서 상대를 찾는 사람 가운데 레이팅이 가까운 사람과 이어 줘요. 상대에게는 이 별명만 보이고, 채팅은 없어요. 레이팅은 이 휴대폰에 저장돼요.'],
+  mmLook: ['Looking for an opponent…', '상대를 찾는 중…'], mmOthers: [n => n === 0 ? 'Nobody else is looking right now.' : n === 1 ? '1 other person is looking.' : n + ' other people are looking.', n => n === 0 ? '지금 찾고 있는 다른 사람이 없어요.' : '지금 ' + n + '명이 더 찾고 있어요.'],
+  mmWaitH: ['Keep this page open. Play a bot or solve puzzles while you wait; you get a call when someone is found.', '이 페이지를 열어 두세요. 기다리는 동안 봇과 두거나 문제를 풀어도 돼요. 상대가 나타나면 알려 드려요.'], mmStopB: ['Stop looking', '그만 찾기'],
+  mmFound: ['Opponent found!', '상대를 찾았어요!'], mmLine: [(n, s) => n + '×' + n + ' · ' + s + ' seconds per move', (n, s) => n + '×' + n + ' · 한 수에 ' + s + '초'], mmPlay: ['Play', '대국 시작'], mmNo: ['Decline', '거절'],
+  mmWaitO: ['Waiting for them to tap Play…', '상대가 시작을 누르기를 기다리는 중…'], mmEnds: ['Your current game ends when this one starts.', '시작하면 지금 두던 대국은 끝나요.'],
+  mmDecl: ['They declined. Looking again…', '상대가 거절했어요. 다시 찾는 중…'], mmLate: ['They did not answer. Looking again…', '상대가 응답하지 않았어요. 다시 찾는 중…'], mmIdle: ['You did not answer, so the search stopped.', '응답이 없어서 찾기를 멈췄어요.'],
+  mmTwice: ['You are already looking in another tab.', '다른 탭에서 이미 찾고 있어요.'], mmLong: ['Nobody turned up in 30 minutes, so the search stopped.', '30분 동안 상대가 없어서 찾기를 멈췄어요.'],
+  mmRule: [s => s + ' seconds per move. Whoever runs out of time or leaves loses.', s => '한 수에 ' + s + '초예요. 시간이 다 되거나 나가면 져요.'], mmTimed: [w => BW(w) + ' wins on time', w => BW(w) + ' 시간승'],
+  mmAbort: ['Cancelled before it got going. Ratings stay the same.', '시작 전에 취소된 대국이에요. 레이팅은 그대로예요.'], mmElo: [(a, b) => 'Rating ' + a + ' → ' + b + ' (' + (b >= a ? '+' : '−') + Math.abs(b - a) + ')', (a, b) => '레이팅 ' + a + ' → ' + b + ' (' + (b >= a ? '+' : '−') + Math.abs(b - a) + ')'],
+  mmAgain: ['Find another opponent', '다른 상대 찾기'], mmNoUndo: ['No take-backs in a quick match.', '빠른 대국에서는 무를 수 없어요.'],
+  mmCount: [s => 'If you do not both accept within ' + s + ', KataGo counts.', s => s + ' 안에 둘 다 동의하지 않으면 카타고가 계가해요.'], mmAwayS: [n => n + ' is away. If their clock runs out, you win.', n => n + ' 님이 나갔어요. 시간이 다 되면 이겨요.'],
+  mmLeaveS: ['Tap again: counts as a loss', '한 번 더 누르면 기권패'],
+});
+const MM_V = 1, MM_SIZES = [9, 13, 19], MM_LIMIT = { 9: 60, 13: 90, 19: 120 }, MM_ANSWER = 20, MM_GRACE = 10;
+// made-up names travel as numbers, so everyone reads them in their own language and nobody can type anything into them
+const AL_A = [['Quiet', '조용한'], ['Swift', '재빠른'], ['Brave', '용감한'], ['Calm', '차분한'], ['Clever', '영리한'], ['Lucky', '운 좋은'], ['Golden', '황금'], ['Silver', '은빛'], ['Blue', '푸른'], ['Green', '초록'], ['Snowy', '눈 덮인'], ['Sunny', '햇살'], ['Starry', '별빛'], ['Moonlit', '달빛'], ['Gentle', '다정한'], ['Bold', '대담한'], ['Merry', '명랑한'], ['Curious', '궁금한'], ['Sleepy', '졸린'], ['Jolly', '유쾌한'], ['Patient', '느긋한'], ['Mighty', '힘센'], ['Misty', '안개 속'], ['Windy', '바람 타는']];
+const AL_B = [['Tiger', '호랑이'], ['Crane', '두루미'], ['Fox', '여우'], ['Bear', '곰'], ['Owl', '부엉이'], ['Turtle', '거북이'], ['Rabbit', '토끼'], ['Whale', '고래'], ['Otter', '수달'], ['Deer', '사슴'], ['Wolf', '늑대'], ['Falcon', '송골매'], ['Panda', '판다'], ['Magpie', '까치'], ['Dolphin', '돌고래'], ['Squirrel', '다람쥐'], ['Lion', '사자'], ['Eagle', '독수리'], ['Penguin', '펭귄'], ['Koala', '코알라'], ['Hedgehog', '고슴도치'], ['Swan', '백조'], ['Pony', '조랑말'], ['Seal', '물개']];
+const goodAl = a => Array.isArray(a) && a.length === 3 && a.every(Number.isInteger) && a[0] >= 0 && a[0] < AL_A.length && a[1] >= 0 && a[1] < AL_B.length && a[2] >= 10 && a[2] <= 99;
+const aliasText = a => L2(AL_A[a[0]]) + ' ' + L2(AL_B[a[1]]) + ' ' + a[2];
+const newAlias = () => { const r = new Uint32Array(3); crypto.getRandomValues(r); return [r[0] % AL_A.length, r[1] % AL_B.length, 10 + r[2] % 90]; };
+const goodR = r => Number.isInteger(r) && r >= 0 && r <= 5000, goodZ = z => Number.isInteger(z) && z >= 1 && z <= 7;
+// what this phone knows about its player: z boards (1: 9x9, 2: 13x13, 4: 19x19), al name, r rating, n rated games, w wins, last rated games
+const mmRead = () => { let o = null; try { o = JSON.parse(localStorage.getItem('baduk-mm') || 'null'); } catch (_) {} o = o && typeof o === 'object' ? o : {}; return { z: goodZ(o.z) ? o.z : 7, al: goodAl(o.al) ? o.al : newAlias(), r: goodR(o.r) ? o.r : 1000, n: Number.isInteger(o.n) ? o.n : 0, w: Number.isInteger(o.w) ? o.w : 0, last: Array.isArray(o.last) ? o.last.slice(-12) : [] }; };
+let mmMe = mmRead(); const mmSave = () => { try { localStorage.setItem('baduk-mm', JSON.stringify(mmMe)); } catch (_) {} }; mmSave();
+const mmOf = b => (isMM(NET.code) && b && goodAl(b.al) ? { al: b.al, or: goodR(b.r) ? b.r : 1000 } : undefined);
+const peerNm = b => (isMM(NET.code) && goodAl(b.al) ? aliasText(b.al) : cleanName(b.nm)) || t('onAnon');
+const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+// ---- the queue
+const MM = { on: false, up: false, room: null, key: null, pk: '', since: 0, to: '', toAt: 0, skip: new Map(), list: [], pair: null, note: '', tok: 0 };
+const goodQ = q => !!q && typeof q === 'object' && q.v === MM_V && goodZ(q.z) && goodR(q.r) && Number.isInteger(q.w) && q.w >= 0 && goodAl(q.al) && typeof q.to === 'string' && q.to.length <= 20 && (q.f === 0 || q.f === 1) && typeof q.pk === 'string' && /^[A-Za-z0-9_-]{80,100}$/.test(q.pk);
+const mmWaited = () => Math.max(0, Math.round((Date.now() - MM.since) / 1000));
+const mmCard = () => ({ bdk: { v: 1, bv: NET_BUILD, pid: NET.pid, q: { v: MM_V, z: mmMe.z, r: mmMe.r, w: mmWaited(), al: mmMe.al, to: MM.to, f: MM.pair ? 1 : 0, pk: MM.pk } } });
+const mmPub = () => { if (MM.room) MM.room.presence(mmCard); };
+const b64u = b => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function mmSecret(pk, a, b) { // the same for both players, unknown to everyone else in the queue
+  const S = crypto.subtle, C = { name: 'ECDH', namedCurve: 'P-256' }, pub = await S.importKey('raw', unb64u(pk), C, false, []), x = new Uint8Array(await S.deriveBits({ name: 'ECDH', public: pub }, MM.key, 256)), ids = new TextEncoder().encode('|baduk quick match|' + [a, b].sort().join('|')), y = new Uint8Array(x.length + ids.length);
+  y.set(x); y.set(ids, x.length); return 'm' + [...new Uint8Array(await S.digest('SHA-256', y)).slice(0, 20)].map(v => v.toString(16).padStart(2, '0')).join('');
+}
+async function mmStart() {
+  if (MM.on || NET.mode !== 'code' || netLive()) return;
+  if (NET.room || NET.seek || NET.auto) codeClose();
+  const k = ++MM.tok; Object.assign(MM, { on: true, up: false, since: Date.now(), to: '', toAt: 0, list: [], pair: null, note: '', key: null, pk: '' }); MM.skip.clear(); mmBell(false); netRender(); mmUI();
+  try {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']), raw = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey)); if (k !== MM.tok) return; MM.key = kp.privateKey; MM.pk = b64u(raw);
+    const room = await codeRoom('quick match ' + MM_V, { max: 150, spread: 400 }); if (k !== MM.tok) { room.close(); return; }
+    MM.room = room; room.onConnection(c => { MM.up = c; netRender(); }); room.onPeers(ch => { if (MM.room === room) mmHear(ch.peers); }); mmPub();
+  } catch (_) { if (k === MM.tok) mmStop('onNoSec'); }
+}
+function mmStop(note) { MM.tok++; if (MM.pair && MM.pair.room) MM.pair.room.close(); if (MM.room) MM.room.close(); Object.assign(MM, { on: false, up: false, room: null, pair: null, to: '', list: [], note: note || '' }); mmUI(); netRender(); }
+function mmHear(peers) { // newest first, so the first card of a player is the current one
+  const by = new Map(); let twin = false;
+  for (const p of peers) { const b = p.presence && p.presence.bdk; if (!b || typeof b !== 'object' || typeof b.pid !== 'string' || !goodQ(b.q)) continue; if (b.pid === NET.pid) { if (b.q.w > mmWaited()) twin = true; } else if (!by.has(b.pid)) by.set(b.pid, { pid: b.pid, q: b.q }); }
+  MM.list = [...by.values()]; if (twin) { mmStop('mmTwice'); return; } // the tab that has waited longer goes on
+  mmStep(); netRender();
+}
+const mmGap = (a, b) => ((a.z & b.z) && Math.abs(a.r - b.r) <= 150 + 20 * Math.max(a.w, b.w) ? Math.abs(a.r - b.r) : -1);
+const mmMix = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+// Everybody sorts all possible pairs the same way and takes them from the top, so everybody arrives at the same pairs
+function mmPick(now) {
+  const me = { pid: NET.pid, q: mmCard().bdk.q }, all = [me, ...MM.list.filter(p => !p.q.f)].slice(0, 60), pairs = [];
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) { const a = all[i], b = all[j], g = mmGap(a.q, b.q); if (g < 0 || (a === me && MM.skip.get(b.pid) > now)) continue; pairs.push([g, mmMix([a.pid, b.pid].sort().join('|')), a.pid, b.pid]); }
+  pairs.sort((x, y) => x[0] - y[0] || x[1] - y[1]); const used = new Set();
+  for (const [, , a, b] of pairs) { if (used.has(a) || used.has(b)) continue; if (a === NET.pid) return b; used.add(a); used.add(b); }
+  return '';
+}
+function mmStep() {
+  if (!MM.on || !MM.room) return; const now = Date.now(), P = MM.pair;
+  if (P) { if (!P.linked) { const p = MM.list.find(x => x.pid === P.pid); if (p && p.q.f && p.q.to !== NET.pid) mmUnpair(0, ''); else if (now - P.at > 10000) mmUnpair(15000, ''); } return; } // gone with somebody else, or out of reach
+  // somebody has already settled on me; or stay with my choice for a moment, so two phones do not keep missing each other
+  const lock = MM.list.find(p => p.q.f && p.q.to === NET.pid && (p.q.z & mmMe.z) && !(MM.skip.get(p.pid) > now)), cur = MM.list.find(p => p.pid === MM.to && !p.q.f && !(MM.skip.get(p.pid) > now));
+  if (cur && now - MM.toAt > 7000) MM.skip.set(MM.to, now + 6000 + Math.random() * 6000);
+  const to = lock ? lock.pid : cur && now - MM.toAt < 2500 ? MM.to : mmPick(now);
+  if (to !== MM.to) { MM.to = to; MM.toAt = now; mmPub(); }
+  const p = MM.list.find(p => p.pid === to); if (p && p.q.to === NET.pid) mmPair(p);
+}
+// ---- two players who picked each other: a private room, then both have to say yes
+async function mmPair(p) {
+  const P = MM.pair = { pid: p.pid, at: Date.now(), linked: 0, rdy: 0, opp: 0, room: null, code: '', N: 0, m: null }; MM.to = p.pid; mmPub();
+  try {
+    P.code = await mmSecret(p.q.pk, NET.pid, p.pid); if (MM.pair !== P) return; const room = await codeRoom(P.code); if (MM.pair !== P) { room.close(); return; }
+    P.room = room; P.card = () => ({ bdk: { v: 1, bv: NET_BUILD, pid: NET.pid, nm: '', mm: { rdy: P.rdy, z: mmMe.z, r: mmMe.r, al: mmMe.al } } }); room.onPeers(ch => { if (MM.pair === P) mmPeer(P, ch.peers); }); room.presence(P.card);
+  } catch (_) { if (MM.pair === P) mmUnpair(60000, ''); }
+}
+function mmPeer(P, peers) {
+  if (P.rdy < 0) return; // I have said no and am on my way out
+  const b = peers.map(p => p.presence && p.presence.bdk).find(b => b && b.pid === P.pid); if (!b) { if (P.linked) mmUnpair(20000, 'mmLate'); return; }
+  const m = b.mm;
+  if (m && typeof m === 'object' && goodZ(m.z) && goodR(m.r) && goodAl(m.al) && [-2, -1, 0, 1].includes(m.rdy)) {
+    P.m = m; P.opp = m.rdy; const both = MM_SIZES.filter((n, i) => (m.z & mmMe.z) >> i & 1); if (!both.length) { mmUnpair(600000, ''); return; }
+    P.N = both[parseInt(P.code.slice(11, 15), 16) % both.length]; if (!P.linked && P.opp >= 0) { P.linked = Date.now(); mmBell(true); }
+  }
+  if (P.linked && b.gm && b.gm.g === P.code.slice(1, 9)) P.opp = 1; // it has already started over there
+  if (P.opp < 0) mmUnpair(P.opp === -1 ? 120000 : 60000, !P.linked ? '' : P.opp === -1 ? 'mmDecl' : 'mmLate'); else if (P.rdy === 1 && P.opp === 1) mmGo(P); else mmUI();
+}
+function mmUnpair(skip, note) { const P = MM.pair; if (!P) return; MM.pair = null; if (P.room) P.room.close(); if (skip) MM.skip.set(P.pid, Date.now() + skip); MM.to = ''; if (note) MM.note = note; mmPub(); mmUI(); netRender(); mmStep(); }
+function mmAnswer(yes, note) {
+  const P = MM.pair; if (!P || !P.linked || P.rdy) return; P.rdy = yes ? 1 : note ? -2 : -1; P.room.presence(P.card);
+  if (yes) { if (P.opp === 1) mmGo(P); else mmUI(); } else { mmUI(); setTimeout(() => { if (MM.pair === P) mmStop(note || ''); }, 500); } // the no has to get out first
+}
+function mmGo(P) {
+  const c = P.code, first = NET.pid < P.pid, m = P.m; MM.tok++; if (MM.room) MM.room.close(); Object.assign(MM, { on: false, up: false, room: null, pair: null, to: '', list: [], note: '' }); mmUI();
+  NET.tok++; if (NET.room) NET.room.close(); Object.assign(NET, { room: null, code: c, state: 'conn', peers: [], oppHere: false, oppLeft: false, self: false, games: [], over: false, settled: false, knock: null, behind: 0, slow: false, since: Date.now(), sent: '' });
+  // both phones read board, colours and game id off the shared secret, so there is nothing left to agree on
+  netStart({ g: c.slice(1, 9), h: first ? NET.pid : P.pid, w: first ? P.pid : NET.pid, N: P.N, k: 6.5, hc: 1 + (parseInt(c[10], 16) & 1), on: '', mm: { al: m.al, or: m.r } });
+  roomUse(P.room); netPub(); netRender();
+}
+// ---- the clock: a time limit for every move, so nobody waits for ever
+function mmStamp() { const G = foe.net; if (!G || !G.mm) return; const k = phase + '|' + moves.length + '|' + G.e; if (!G.tm || G.tm.k !== k) G.tm = { k, at: Date.now() }; }
+// time left for the player to move. The other player's clock only counts while I am connected myself
+function mmLeft() { const G = foe.net, lim = 1000 * (phase === 'score' ? 120 : MM_LIMIT[N]), mine = phase === 'play' && turn === foe.human; return lim - (Date.now() - (mine ? G.tm.at : Math.max(G.tm.at, NET.onAt || 0))); }
+function mmClock() { // next to the line above the board: the time of the player to move
+  const G = foe.net, on = !!G && !!G.mm && phase === 'play' && viewK === null, e = $('mmClk'); if (G && G.mm && phase !== 'done') mmStamp();
+  const left = on || (G && G.mm && phase === 'score') ? mmLeft() : 0, x = on ? mmss(left) : ''; if (e.textContent !== x) e.textContent = x;
+  $('strow').classList.toggle('clk', on); e.classList.toggle('me', on && turn === foe.human); e.classList.toggle('low', on && left < 15000);
+  const m = $('mmLeft'); if (m) m.textContent = t('mmCount', mmss(left));
+}
+function mmReferee() {
+  const G = foe.net; if (!G || !G.mm || phase === 'done' || !NET.room) return; mmClock(); if (NET.state !== 'on' || !NET.settled) return;
+  const left = mmLeft(), started = moves.length >= 2;
+  if (!G.seen && Date.now() - G.mm.at > 30000) { netEnd('A0'); return; } // they never showed up
+  // back from a short drop-out with my time just gone: a few seconds to move, unless the other side has already claimed the game
+  if (phase === 'play') { if (turn === foe.human ? left <= 0 && (left < -60000 || Date.now() - (NET.onAt || 0) > 12000) : left <= -1000 * MM_GRACE) netEnd(started ? 'T' + (3 - turn) : 'A0'); return; }
+  // counting: KataGo marks the dead stones once; if the players cannot agree in time, its count decides
+  const host = G.h === NET.pid; if (host && !G.auto) { G.auto = 1; autoDeadWanted = true; schedule(); }
+  if (left > (host ? 0 : -15000)) return;
+  const a = curView(); if (a && a.own && a.done) { dead = kataDead(a.own); mmCounted(); } else if (wState === 'error' || left < -45000) mmCounted(); else if (!autoDeadWanted) { autoDeadWanted = true; schedule(); }
+}
+function mmCounted() { autoDeadWanted = false; const s = score(); netEnd(String(s.black - s.white)); }
+function mmForfeit() { const G = foe.net; G.rs = foe.human; netEnd('R' + (3 - foe.human)); }
+// Elo, counted once per game whatever happens to the page
+function mmRate(r) {
+  const G = foe.net; if (!G || !G.mm || G.mm.done) return; G.mm.done = 1; const w = /^[RT][12]$/.test(r) ? +r[1] : r === 'A0' ? 0 : +r > 0 ? 1 : 2; mmMe = mmRead(); if (!w || moves.length < 2 || mmMe.last.includes(G.g)) return;
+  const win = w === foe.human, a = mmMe.r, e = 1 / (1 + 10 ** ((G.mm.or - a) / 400)), d = Math.round((mmMe.n < 10 ? 48 : 24) * ((win ? 1 : 0) - e)) || (win ? 1 : -1);
+  mmMe.r = Math.max(100, a + d); mmMe.n++; if (win) mmMe.w++; mmMe.last = [...mmMe.last, G.g].slice(-12); mmSave(); G.mm.d = [a, mmMe.r];
+}
+setInterval(() => {
+  mmReferee(); if (!MM.on) return; const now = Date.now(), P = MM.pair;
+  if (P && P.linked) { const s = (now - P.linked) / 1000; if (!P.rdy && s >= MM_ANSWER) mmAnswer(false, 'mmIdle'); else if (P.rdy === 1 && s > MM_ANSWER + 7) mmUnpair(60000, 'mmLate'); else mmUI(); }
+  else { if (!P && mmWaited() > 1800) { mmStop('mmLong'); return; } mmStep(); mmUI(); }
+}, 500);
+setInterval(() => { if (MM.on && !MM.pair) mmPub(); }, 7000); // keep the waiting time on the card fresh
+// ---- a short chime. The first tap on the page (Find an opponent) is what allows the browser to play it later
+let mmAudio = null;
+function mmBell(ring) {
+  try { if (!mmAudio) mmAudio = new (window.AudioContext || window.webkitAudioContext)(); if (mmAudio.state === 'suspended') mmAudio.resume(); } catch (_) { return; }
+  if (!ring) return; try { if (navigator.vibrate) navigator.vibrate([180, 90, 180]); } catch (_) {}
+  try { const at = mmAudio.currentTime + .02; [[659, 0], [880, .16], [1175, .32]].forEach(([f, d]) => { const o = mmAudio.createOscillator(), g = mmAudio.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, at + d); g.gain.exponentialRampToValueAtTime(.22, at + d + .02); g.gain.exponentialRampToValueAtTime(.0001, at + d + .4); o.connect(g).connect(mmAudio.destination); o.start(at + d); o.stop(at + d + .45); }); } catch (_) {}
+}
+// ---- what it looks like
+function mmLobby(box, { E, B, row, say, tag }) { // in the online panel, when nothing is going on
+  const h = E('div', 'mmhead'); h.append(E('p', 'netask', t('mmT')), E('span', 'mmrate', t('mmRate', mmMe.r))); box.append(h);
+  const n = E('div', 'mmname'), x = E('div'); x.append(E('small', '', t('mmYou')), E('b', '', aliasText(mmMe.al))); n.append(x, tag(B(t('mmNew'), () => { mmMe.al = newAlias(); mmSave(); netRender(); }), 'mmname')); box.append(n);
+  const l = E('div', 'lbl'), s = E('div', 'seg'); MM_SIZES.forEach((v, i) => { const on = !!(mmMe.z >> i & 1), b = B(v + '×' + v, () => { const z = mmMe.z ^ (1 << i); if (z) { mmMe.z = z; mmSave(); } netRender(); }, on ? 'on' : ''); b.setAttribute('aria-pressed', String(on)); s.append(b); }); l.append(E('span', '', t('board')), s); box.append(l);
+  box.append(row(tag(B(t('mmFind'), mmStart, 'on'), 'mmfind'))); if (MM.note) say(t(MM.note), 'netask'); say(t('mmAbout'));
+}
+function mmPanel(box, { E, B, row, say, status, tag }) { // in the online panel, while looking
+  const n = MM.list.length; status(MM.up, MM.up ? t('mmLook') : mmWaited() > 9 ? t('onOffline') : t('onConn')); if (MM.note && mmWaited() > 0) say(t(MM.note), 'netask'); if (MM.up) say(t('mmOthers', n)); say(t('mmWaitH')); box.append(row(tag(B(t('mmStopB'), () => mmStop('')), 'mmstop')));
+}
+const mmPill = document.createElement('div'), mmSheet = document.createElement('div'); mmPill.className = 'mmpill'; mmSheet.className = 'mmsheet'; document.body.append(mmPill, mmSheet);
+function mmUI() { // the pill at the bottom while looking, and the sheet when somebody is found: both on top of whatever is open
+  const P = MM.pair, open = MM.on && !!P && P.linked > 0 && P.rdy >= 0, E = acEl;
+  const pill = MM.on && !open; mmPill.classList.toggle('show', pill);
+  if (pill) { const k = LANG + 'p'; if (mmPill.dataset.k !== k) { mmPill.dataset.k = k; mmPill.textContent = ''; const x = E('button', '', '✕'); x.setAttribute('aria-label', t('mmStopB')); x.onclick = () => mmStop(''); mmPill.append(E('i', 'dotOn'), E('span', '', t('mmLook')), E('em'), x); } mmPill.querySelector('em').textContent = mmss(mmWaited() * 1000 || 1).replace(/^0:01$/, mmWaited() ? '0:01' : '0:00'); }
+  if (!open) { if (mmSheet.dataset.k) { mmSheet.dataset.k = ''; mmSheet.textContent = ''; mmSheet.classList.remove('show'); document.title = TITLE; } return; }
+  const left = Math.max(0, MM_ANSWER - Math.floor((Date.now() - P.linked) / 1000)), k = LANG + P.code + P.rdy + (moveNo > 0 && phase !== 'done');
+  if (mmSheet.dataset.k !== k) {
+    mmSheet.dataset.k = k; mmSheet.textContent = ''; const c = E('div', 'mmcard'); c.setAttribute('role', 'dialog'); c.setAttribute('aria-modal', 'true'); c.setAttribute('aria-label', t('mmFound'));
+    const bar = E('div', 'mmbar'); bar.append(E('i')); const who = E('p', 'mmwho'); who.append(E('b', '', aliasText(P.m.al)), E('small', '', t('mmRate', P.m.r)));
+    c.append(E('h2', '', t('mmFound')), who, E('p', 'mmsub', t('mmLine', P.N, MM_LIMIT[P.N]))); if (moveNo > 0 && phase !== 'done') c.append(E('p', 'hint', t('mmEnds'))); c.append(bar);
+    if (P.rdy === 1) c.append(E('p', 'netask', t('mmWaitO'))); else { const r = E('div', 'row'), no = acBtn(t('mmNo'), () => mmAnswer(false)), yes = acBtn(t('mmPlay'), () => mmAnswer(true), 'on'); no.dataset.n = 'mmno'; yes.dataset.n = 'mmyes'; r.append(no, yes); c.append(r); }
+    mmSheet.append(c); mmSheet.classList.add('show');
+  }
+  mmSheet.querySelector('.mmbar i').style.width = 100 * left / MM_ANSWER + '%'; document.title = (left % 2 ? '● ' : '○ ') + t('mmFound');
 }
 
 function applyLang(){
