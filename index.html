@@ -61,6 +61,7 @@ button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .netgame{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;padding:8px 8px 8px 14px;border:1px solid var(--line);border-radius:12px}.netgame b{display:block;font-size:15px;font-weight:600;overflow-wrap:anywhere}.netgame small{font-size:13px;color:var(--mut)}.netgame button{min-width:84px}
 #netBody .lbl{margin-top:10px}#netPanel+.players{margin-top:10px}.infol+#netPanel{margin-top:0}
 .netcode{margin:6px 0 10px;padding:14px 10px;border:1px solid var(--line);border-radius:12px;text-align:center;font-size:32px;line-height:1.2;font-weight:700;letter-spacing:.12em;font-variant-numeric:tabular-nums;user-select:all;-webkit-user-select:all}
+.netgame button{flex:none;white-space:nowrap;padding:0 14px}.netcode.small{font-size:22px;padding:8px;margin:6px 0 0}
 .netjoin{display:flex;gap:8px;margin-top:8px}.netjoin input{flex:1;letter-spacing:.08em;text-transform:uppercase}.netjoin input::placeholder{letter-spacing:0;text-transform:none}.netjoin button{min-width:84px}
 .tabs .ping::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc);margin-left:8px;vertical-align:middle}
 .players{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-bottom:8px}
@@ -153,6 +154,7 @@ button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .lbl{display:flex;align-items:center;gap:10px;margin-bottom:8px}.lbl>span{width:52px;font-size:13px;color:var(--mut)}
 .hint{font-size:13px;color:var(--mut);margin:8px 0 0}
 #scorePanel{display:none}
+#netBody .row button[data-n=claim]{white-space:normal;overflow-wrap:anywhere;line-height:1.25}.pl div{min-width:0}.pl b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:345px){.seg button,.row button{font-size:14px;padding:0 4px}}
 </style>
 <div class="row" id="playRow">
@@ -3680,6 +3682,7 @@ function liveReviewSuffix(){ // short label for the last move in the live status
 function statusFor(s){
   if(viewK!==null)return reviewStatus();
   if(result[0]==='R'&&phase==='done')return t('onResigned',+result[1]);
+  if(pending<0){const x=netLine();if(x)return x;}
   if(netTurn())return t('onWaitMove',oppName())+t('moveNo',moveNo+1);
   if(phase==='play'&&botTurn()){const sfx=liveReviewSuffix();const base=t('thinking',BOTS[foe.bot].name);return sfx?[document.createTextNode(base),...sfx]:base;}
   if(phase==='play'){const base=(foe.bot||foe.net?t('yourMove',turn):t('toPlay',turn))+t('moveNo',moveNo+1)+(pending>=0?t('tapAgain'):'');const sfx=liveReviewSuffix();return sfx?[document.createTextNode(base),...sfx]:base;}
@@ -3771,7 +3774,7 @@ function persistExp(){try{computeSigs();const keep=new Set(sigs),arr=[];for(cons
 function loadExp(){try{for(const[k,d]of JSON.parse(localStorage.getItem('baduk-exp')||'[]')){d.lines.forEach(l=>l.own=decOwn(l.own));expCache.set(k,d);}}catch(_){}}
 function loadCache(){try{const arr=JSON.parse(localStorage.getItem('baduk-rev')||'[]');for(const[k,e]of arr){if(e.own)e.own=decOwn(e.own);cache.set(k,e);}}catch(_){}}
 
-function render(note){
+function render(note){if(NET.quiet)return;
   if(NET.quiet)return;
   if(AC.open)return;
   $('info').textContent=t('info',N,komi,foe.net?oppName():foe.bot?BOTS[foe.bot].name:'');
@@ -4345,7 +4348,7 @@ const canRelay = () => typeof WebSocket === 'function' && typeof crypto === 'obj
 // One relay: a small MQTT 3.1.1 client (connect, subscribe to one topic, publish, ping) that keeps itself connected
 function mqttLink(url, topic, onData, onState) {
   const te = new TextEncoder(), topicB = te.encode(topic);
-  let ws = null, up = false, closed = false, tries = 0, timer = 0, heard = 0, buf = new Uint8Array(0);
+  let ws = null, up = false, closed = false, tries = 0, timer = 0, heard = 0, due = 0, buf = new Uint8Array(0);
   const field = b => { const o = new Uint8Array(b.length + 2); o[0] = b.length >> 8; o[1] = b.length & 255; o.set(b, 2); return o; };
   const packet = (head, ...parts) => {
     let n = 0; for (const p of parts) n += p.length;
@@ -4379,7 +4382,11 @@ function mqttLink(url, topic, onData, onState) {
   open();
   return {
     get up() { return up; },
-    send(bytes) { if (up && ws.readyState === 1) try { ws.send(packet(0x30, field(topicB), bytes)); } catch (_) {} },
+    // the relay echoes what we send, so if nothing at all comes back within 7 s the connection is dead, whatever the phone thinks
+    send(bytes) {
+      if (!up || ws.readyState !== 1) return; try { ws.send(packet(0x30, field(topicB), bytes)); } catch (_) {}
+      if (!due) { const s = ws, at = Date.now(); due = setTimeout(() => { due = 0; if (ws === s && heard < at) { tries = 0; drop(); } }, 7000); }
+    },
     ping() { if (!ws) return; const q = Date.now() - heard; if (q > 50000) { drop(); return; } if (q > 20000 && up && ws.readyState === 1) try { ws.send(new Uint8Array([0xC0, 0])); } catch (_) {} },
     // back from the background or back online: do not wait for the usual timers
     wake() { if (closed) return; if (!ws) { tries = 0; open(); return; } const s = ws, h = heard; if (up) { try { s.send(new Uint8Array([0xC0, 0])); } catch (_) {} setTimeout(() => { if (ws === s && heard === h) { tries = 0; drop(); } }, 5000); } },
@@ -4394,33 +4401,37 @@ async function codeRoom(code, relays) {
   const bits = new Uint8Array(await S.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: te.encode('baduk-1v1 room 1'), iterations: 60000 }, base, 384));
   const key = await S.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
   const topic = 'baduk1v1/' + [...bits.slice(32)].map(x => x.toString(16).padStart(2, '0')).join('');
-  const sid = netId(8), others = new Map(), links = []; let seq = 0, mine = null, onP = null, onC = null, was = null, closed = false, bye = null, replyT = 0;
+  let sid = netId(8), left = false; const own = new Set([sid]), others = new Map(), links = []; // others: one entry per open page, not per player
+  let seq = 0, mine = null, onP = null, onC = null, was = null, closed = false, bye = null, replyT = 0;
   const lock = async o => { const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await S.encrypt({ name: 'AES-GCM', iv }, key, te.encode(JSON.stringify(o)))), r = new Uint8Array(12 + c.length); r.set(iv); r.set(c, 12); return r; };
   const stamp = () => (seq = Math.max(seq + 1, Date.now()));
   const say = async (hello, only) => { if (closed || !mine) return; const b = await lock({ s: sid, n: stamp(), h: hello ? 1 : 0, b: mine }); if (!closed) for (const L of only ? [only] : links) L.send(b); };
-  const tell = () => { if (onP && !closed) onP({ peers: [...others].map(([pid, o]) => ({ peer: pid, presence: o.b, sameTab: false, kind: 'viewer' })) }); };
+  const tell = () => { if (onP && !closed) onP({ peers: [...others.values()].sort((a, b) => b.at - a.at).map(o => ({ peer: o.pid, presence: o.b, sameTab: false, kind: 'viewer' })) }); };
   const state = () => { const v = links.some(L => L.up); if (v !== was) { was = v; if (onC) onC(v); } };
-  const seen = new Set();
+  const seen = new Set(), gone = new Set();
   async function hear(bytes) {
     if (closed || bytes.length < 30 || bytes.length > 20000) return;
     let m; try { m = JSON.parse(td.decode(await S.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12) }, key, bytes.subarray(12)))); } catch (_) { return; }
-    if (closed || !m || typeof m.s !== 'string' || m.s === sid) return;
-    if (m.x) { for (const [pid, o] of others) if (o.s === m.s) { others.delete(pid); tell(); } return; }
+    if (closed || !m || typeof m.s !== 'string' || own.has(m.s)) return;
+    if (m.x) { gone.add(m.s); if (others.delete(m.s)) tell(); return; }
     const pid = m.b && m.b.bdk && typeof m.b.bdk === 'object' && m.b.bdk.pid; if (typeof pid !== 'string' || pid.length > 20 || !Number.isFinite(m.n)) return;
-    const old = others.get(pid); if (old && m.n <= old.n && !(m.h && m.s !== old.s)) return; // the same message through another relay, or an older one
-    if (!old && others.size >= 8) return;
-    others.set(pid, { b: m.b, n: m.n, s: m.s, at: Date.now() }); tell();
+    if (gone.has(m.s)) { if (!m.h) return; gone.delete(m.s); }
+    const old = others.get(m.s); if (old && m.n <= old.n) return; // the same message through another relay, or an older one
+    if (!old && others.size >= 12) others.delete([...others].sort((a, b) => a[1].at - b[1].at)[0][0]);
+    others.set(m.s, { pid, b: m.b, n: m.n, at: Date.now() }); tell();
     if (m.h || !seen.has(m.s)) { seen.add(m.s); if (!replyT) replyT = setTimeout(() => { replyT = 0; say(false); }, 60); } // somebody new: show them where we are
   }
   for (const u of relays || RELAYS) { const L = mqttLink(u, topic, hear, () => { state(); if (L.up) say(true, L); }); links.push(L); }
-  const beat = setInterval(() => { const now = Date.now(); let gone = false; for (const [pid, o] of others) if (now - o.at > 38000) { others.delete(pid); gone = true; } if (gone) tell(); say(false); for (const L of links) L.ping(); }, 11000);
-  const wake = () => { if (document.visibilityState === 'hidden') return; const now = Date.now(); for (const o of others.values()) o.at = Math.max(o.at, now - 27000); for (const L of links) L.wake(); say(true); };
-  const leave = () => { if (bye) for (const L of links) L.send(bye); };
+  const beat = setInterval(() => { const now = Date.now(); let cut = false; for (const [k, o] of others) if (now - o.at > 30000) { others.delete(k); cut = true; } if (cut) tell(); say(false); for (const L of links) L.ping(); }, 11000);
+  const wake = () => { if (closed || document.visibilityState === 'hidden') return; const now = Date.now(); if (left) { left = false; bye = null; sid = netId(8); own.add(sid); newBye(); } for (const o of others.values()) o.at = Math.max(o.at, now - 19000); for (const L of links) L.wake(); say(true); };
+  // leaving for the back/forward cache is not final: a page that returns says hello under a new name
+  const newBye = () => { const s = sid; lock({ s, x: 1 }).then(b => { if (s === sid) bye = b; }); };
+  const leave = () => { left = true; if (bye) for (const L of links) L.send(bye); };
   document.addEventListener('visibilitychange', wake); addEventListener('online', wake); addEventListener('pageshow', wake); addEventListener('pagehide', leave);
-  lock({ s: sid, x: 1 }).then(b => { bye = b; });
+  newBye();
   return {
     presence(o) { mine = o; say(false); return Promise.resolve(); },
-    onPeers(f) { onP = f; tell(); }, onConnection(f) { onC = f; was = null; state(); },
+    poke: wake, onPeers(f) { onP = f; tell(); }, onConnection(f) { onC = f; was = null; state(); },
     close() { if (closed) return; leave(); closed = true; clearInterval(beat); clearTimeout(replyT); document.removeEventListener('visibilitychange', wake); removeEventListener('online', wake); removeEventListener('pageshow', wake); removeEventListener('pagehide', leave); for (const L of links) L.close(); },
   };
 }
@@ -4453,19 +4464,30 @@ Object.assign(STR, {
   onFree: ['No account needed. Moves travel encrypted through free public relay servers.', '계정이 필요 없어요. 수는 암호화되어 무료 공용 중계 서버로 오가요.'],
   onCard: [c => 'You are invited to game ' + c, c => c + ' 대국에 초대받았어요'], onReplace: ['Joining replaces the unfinished game on your board.', '참가하면 두던 대국은 사라져요.'], onLater: ['Not now', '나중에'],
   onFind: [c => 'Looking for game ' + c + '…', c => c + ' 대국을 찾는 중…'], onNobody: ['Nobody is answering yet. Your friend has to keep the page open.', '아직 응답이 없어요. 친구가 페이지를 열어 두어야 해요.'],
-  onFull: ['This game already has two players. Ask your friend for a new code.', '이미 두 명이 두고 있어요. 친구에게 새 코드를 받으세요.'], onSelf: ['This is your own invite. Open it on your friend\'s phone.', '내가 만든 초대예요. 친구 휴대폰에서 열어 주세요.'],
   onSendF: ['Your friend opens the same page on their phone and types this code. Until then, keep this page open.', '친구가 휴대폰에서 같은 페이지를 열고 이 코드를 입력하면 돼요. 그때까지 이 페이지를 열어 두세요.'],
+  onSelf: ['This is your own invite. Open it on your friend\'s phone.', '내가 만든 초대예요. 친구 휴대폰에서 열어 주세요.'],
   onOffline: ['No connection to the relay servers yet. Check your internet.', '중계 서버에 아직 연결되지 않았어요. 인터넷 연결을 확인해 주세요.'],
+  onCode1: [c => 'Game code ' + c + '. It also lets either of you come back.', c => '대국 코드 ' + c + ' · 나갔다가 다시 들어올 때도 써요.'], onGone: ['They can come back with the same link or code.', '같은 링크나 코드로 다시 들어올 수 있어요.'],
+  onKnock: [n => n + ' wants to come back from another browser or phone.', n => n + ' 님이 다른 브라우저나 휴대폰에서 다시 들어오려고 해요.'], onLetWait: [n => 'Waiting for ' + n + ' to let you back in…', n => n + ' 님이 허락하면 이어서 둘 수 있어요…'], onNoLet: [n => n + ' did not let you in.', n => n + ' 님이 거절했어요.'],
+  onBackT: [(n, k) => n + ' is in this game now, at move ' + k + '.', (n, k) => n + '이 이 대국에서 기다리고 있어요. (' + k + '수)'], onBackQ: ['Were you playing it? Then come back in.', '함께 두던 분이면 다시 들어오세요.'], onBackAs: [n => 'Come back as ' + n, n => n + '으로 돌아가기'],
+  onBothT: [(a, b, k) => a + ' and ' + b + ' are playing this game, move ' + k + '.', (a, b, k) => a + ', ' + b + ' 두 사람이 두고 있는 대국이에요. (' + k + '수)'], onBothQ: ['Are you one of them, on a new browser or phone?', '새 브라우저나 휴대폰으로 들어온 본인인가요?'],
+  onMoved: ['This game went on in another browser or phone.', '이 대국은 다른 브라우저나 휴대폰에서 이어졌어요.'], onContHere: ['Continue here', '여기서 이어 두기'],
+  onOld: [(n, k) => 'Unfinished game with ' + n + ' (move ' + k + ')', (n, k) => n + ' 님과 두던 대국 (' + k + '수)'], onCont: ['Continue', '이어 두기'],
+  onSending: ['Your last move has not reached them yet. Trying again…', '방금 둔 수가 아직 전달되지 않았어요. 다시 보내는 중…'],
+  onNewer: ['A newer version of this page is out.', '이 페이지의 새 버전이 나왔어요.'], onRefresh: ['Refresh', '새로고침'], onOlder: [n => n + ' has an older version of this page open. Ask them to refresh it.', n => n + ' 님의 페이지가 예전 버전이에요. 새로고침해 달라고 하세요.'],
+  onAway: [n => n + ' is away · tap Share link below to call them back', n => n + ' 님이 나갔어요 · 아래 링크 보내기로 다시 부를 수 있어요'], onAwayF: [n => n + ' is away', n => n + ' 님이 나갔어요'], onLostC: ['Connecting again…', '다시 연결하는 중…'], onBelow: [' Answer below the board.', ' 판 아래에서 답해 주세요.'],
+  onAt: [k => 'move ' + k, k => k + '수'], onOverC: ['This game has finished. If your friend taps Rematch, you join by yourself.', '이 대국은 끝났어요. 친구가 한 판 더를 누르면 바로 들어가요.'],
   onRematch: ['Rematch', '한 판 더'], onSwap: ['Colours swap in a rematch.', '한 판 더 두면 돌이 바뀌어요.'], onWants: [n => n + ' wants a rematch', n => n + ' 님이 한 판 더 두고 싶어 해요'], onLeave: ['Leave', '나가기'], onYourMove: ['Your move', '내 차례'],
   onOver: ['The online game is over. Turn on Review to go through it with KataGo.', '온라인 대국이 끝났어요. 복기를 켜면 카타고와 함께 돌아볼 수 있어요.'],
 });
 // mode: 'room' (artifact), 'code' (website, downloaded file) or 'none'. code: the game code in use; auto: joining by code; invite: a code from the link, not accepted yet
-const NET = { room: null, mode: 'none', state: 'none', peers: [], seek: null, join: null, joinAt: 0, quiet: false, size: 19, side: 0, name: '', pid: '', note: '', code: '', auto: false, invite: '', typed: '', since: 0, tok: 0 };
+const NET_BUILD = 2; // version of the online protocol; pages compare it to tell when one of them is out of date
+const NET = { room: null, mode: 'none', state: 'none', peers: [], seek: null, join: null, joinAt: 0, quiet: false, size: 19, side: 0, name: '', pid: '', note: '', code: '', auto: false, invite: '', typed: '', since: 0, tok: 0, games: [], knock: null, behind: 0, slow: false, poked: 0, bad: '' };
 try { NET.pid = localStorage.getItem('baduk-pid') || ''; NET.name = localStorage.getItem('baduk-name') || ''; } catch (_) {}
 const netId = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(x => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join(''); };
 if (!/^[a-z0-9]{12}$/.test(NET.pid)) { NET.pid = netId(12); try { localStorage.setItem('baduk-pid', NET.pid); } catch (_) {} }
 const netLive = () => !!foe.net && phase !== 'done';
-const netTurn = () => !!foe.net && phase === 'play' && turn !== foe.human;
+const netTurn = () => !!foe.net && phase === 'play' && (turn !== foe.human || !!foe.net.lost || !!foe.net.wait);
 const cleanName = s => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').trim().slice(0, 16);
 const oppName = () => cleanName(foe.net && foe.net.on) || t('onAnon');
 
@@ -4473,56 +4495,133 @@ const enc2 = a => a.map(v => v.toString(36).padStart(2, '0')).join('');
 const dec2 = (s, n) => { if (typeof s !== 'string' || s.length % 2 || s.length > 2400 || /[^0-9a-z]/.test(s)) return null; const o = []; for (let i = 0; i < s.length; i += 2) { const v = parseInt(s.slice(i, i + 2), 36); if (!(v >= 0 && v <= n)) return null; o.push(v); } return o; };
 const mvCode = () => enc2(moves.map(m => (m.loc < 0 ? N * N : m.loc)));
 
+// The unfinished online game is also kept apart from the board, so starting something else does not lose it
+const oldGame = () => { try { const o = JSON.parse(localStorage.getItem('baduk-net') || 'null'); return o && goodGame(o.gm) && Date.now() - o.at < 7 * 864e5 ? o : null; } catch (_) { return null; } };
+const setOld = o => { try { if (o) localStorage.setItem('baduk-net', JSON.stringify(o)); else localStorage.removeItem('baduk-net'); } catch (_) {} };
+function netKeep(gm) { const G = foe.net; if (!G) return; if (phase === 'done' || G.lost) { const o = oldGame(); if (o && o.gm.g === G.g) setOld(null); } else setOld({ gm, c: G.c || '', on: G.on, at: Date.now() }); }
 function netPub() {
-  if (!NET.room || NET.quiet) return;
-  const me = { v: 1, pid: NET.pid, nm: cleanName(NET.name) }; if (NET.seek) me.seek = NET.seek; if (NET.join) me.join = NET.join;
-  const G = foe.net; if (G) me.gm = { g: G.g, h: G.h, w: G.w, N, k: komi, hc: G.hc, e: G.e, m: mvCode(), dd: phase === 'play' ? '' : enc2([...dead].sort((a, b) => a - b)), dv: G.dv, ok: G.ok, rs: G.rs || 0, ask: G.ask || null, no: G.no || '' };
+  if (NET.quiet) return;
+  const me = { v: 1, bv: NET_BUILD, pid: NET.pid, nm: cleanName(NET.name) }; if (NET.seek) me.seek = NET.seek; if (NET.join) me.join = NET.join;
+  const G = foe.net; if (G && !G.lost) me.gm = { g: G.g, h: G.h, w: G.w, sv: G.sv || 0, on: G.on, nx: G.nx || '', dn: phase === 'done' ? result : '', N, k: komi, hc: G.hc, e: G.e, m: mvCode(), dd: phase === 'play' ? '' : enc2([...dead].sort((a, b) => a - b)), dv: G.dv, ok: G.ok, rs: G.rs || 0, ask: G.ask || null, no: G.no || '' };
+  netKeep(me.gm); if (!NET.room) return;
   const s = JSON.stringify(me); if (s === NET.sent) return; NET.sent = s;
   NET.room.presence({ bdk: me }).catch(() => { NET.sent = ''; });
 }
 // ---- starting
-function netStart(o) { // o: { g, h, w, N, k, hc, on }
-  const mine = o.h === NET.pid ? o.hc : 3 - o.hc; NET.seek = null; NET.join = null; NET.note = ''; NET.auto = false; NET.invite = ''; codeSaved(null);
-  if (NET.mode === 'code' && codeOfLink()) try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
+function netReady() { // clear the way for an online game
+  setLink(NET.code);
+  Object.assign(NET, { seek: null, join: null, note: '', auto: false, invite: '', asked: null, knock: null, behind: 0, slow: false }); codeSaved(null);
   if (AC.open) setMode(false);
   AI.hints = AI.terr = AI.review = false; aiButtons();
-  newGame(o.N, o.k, { bot: '', human: mine, net: { g: o.g, h: o.h, w: o.w, hc: o.hc, opp: o.h === NET.pid ? o.w : o.h, on: cleanName(o.on), c: NET.code, e: 0, dv: 0, ok: -1, rs: 0, ask: null, no: '', seen: false } });
+}
+// Put a running game on this board and sit down at the seat ('h' host, 'w' guest) that is mine. new1: from another browser or phone,
+// so the seat gets my new id; the other player's page has to accept that (netHear), and the higher sv says which id counts.
+function netRestore(R, seat, on, new1) {
+  const h = seat === 'h' ? NET.pid : R.h, w = seat === 'w' ? NET.pid : R.w, L = dec2(R.m, R.N * R.N); netReady(); NET.quiet = true;
+  try {
+    newGame(R.N, R.k, { bot: '', human: seat === 'h' ? R.hc : 3 - R.hc, net: { g: R.g, h, w, hc: R.hc, opp: seat === 'h' ? w : h, on: cleanName(on), c: NET.code, sv: (R.sv || 0) + (new1 ? 1 : 0), wait: !!new1, e: R.e, dv: 0, ok: -1, rs: 0, ask: null, no: '', seen: false } });
+    netReplay(L); if (phase === 'score') { const d = dec2(R.dd, N * N - 1); if (d && Number.isInteger(R.dv)) { dead = new Set(d.filter(i => board[i])); foe.net.dv = R.dv; } }
+  } finally { NET.quiet = false; }
+  save(); render(); window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function netReplay(L) { for (const v of L) { if (phase !== 'play') break; const n = moves.length; if (v === N * N) pass(); else play(v); if (moves.length === n) break; } }
+function netStart(o) { // o: { g, h, w, N, k, hc, on }
+  const mine = o.h === NET.pid ? o.hc : 3 - o.hc; netReady();
+  newGame(o.N, o.k, { bot: '', human: mine, net: { g: o.g, h: o.h, w: o.w, hc: o.hc, opp: o.h === NET.pid ? o.w : o.h, on: cleanName(o.on), c: NET.code, sv: 0, e: 0, dv: 0, ok: -1, rs: 0, ask: null, no: '', seen: false } });
   netPub(); window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function aiButtons() { for (const [k, id] of [['hints', 'bHints'], ['terr', 'bTerr'], ['review', 'bRev']]) { const b = $(id); b.classList.toggle('on', AI[k]); b.setAttribute('aria-pressed', AI[k] ? 'true' : 'false'); } }
 function netHost() { const c = NET.side || (Math.random() < 0.5 ? 1 : 2); NET.join = null; NET.note = ''; NET.seek = { g: netId(8), N: NET.size, k: 6.5, c }; if (NET.mode === 'code') { const x = newCode(); codeSaved({ code: x, seek: NET.seek, at: Date.now() }); codeOpen(x); } netPub(); netRender(); }
+// a game as another player publishes it: enough to put it on this board
+const goodGame = r => !!r && typeof r === 'object' && [9, 13, 19].includes(r.N) && r.k === 6.5 && (r.hc === 1 || r.hc === 2) && Number.isInteger(r.e) && [r.g, r.h, r.w].every(x => typeof x === 'string' && x.length > 0 && x.length <= 20) && !!dec2(r.m, r.N * r.N);
 const goodSeek = s => !!s && [9, 13, 19].includes(s.N) && /^[a-z0-9]{8}$/.test(s.g) && (s.c === 1 || s.c === 2);
 // ---- hearing the others
+const seatOf = (R, pid) => (R.h === pid ? 'h' : R.w === pid ? 'w' : ''), otherSeat = x => (x === 'h' ? 'w' : 'h'), svOf = R => (Number.isInteger(R.sv) ? R.sv : 0);
+const gameList = () => moves.map(m => (m.loc < 0 ? N * N : m.loc));
+// unfinished games that somebody here is playing: the latest version, who is here, and which seats are empty
+function liveHere(all) {
+  const by = new Map();
+  for (const b of all) {
+    const R = b.gm; if (!goodGame(R) || R.dn || !seatOf(R, b.pid)) continue;
+    let x = by.get(R.g); if (!x) by.set(R.g, x = { R, nm: {}, here: new Set() });
+    if (svOf(R) !== svOf(x.R) ? svOf(R) > svOf(x.R) : R.e !== x.R.e ? R.e > x.R.e : R.m.length > x.R.m.length) x.R = R;
+    x.here.add(b.pid); if (cleanName(b.nm)) x.nm[b.pid] = cleanName(b.nm); const o = R[otherSeat(seatOf(R, b.pid))]; if (!x.nm[o] && R.on) x.nm[o] = cleanName(R.on);
+  }
+  for (const x of by.values()) x.free = ['h', 'w'].filter(s => !x.here.has(x.R[s]));
+  return [...by.values()];
+}
 function netHear() {
-  const all = NET.peers.filter(p => p.presence && p.presence.bdk && typeof p.presence.bdk === 'object' && typeof p.presence.bdk.pid === 'string' && p.presence.bdk.pid !== NET.pid).map(p => p.presence.bdk);
+  const inRoom = NET.peers.filter(p => p.presence && p.presence.bdk && typeof p.presence.bdk === 'object' && typeof p.presence.bdk.pid === 'string'), all = inRoom.filter(p => p.presence.bdk.pid !== NET.pid).map(p => p.presence.bdk);
   // somebody joins the game I host: first come, first served
   if (NET.seek) { const j = all.find(b => b.join === NET.seek.g); if (j) { const s = NET.seek; netStart({ g: s.g, h: NET.pid, w: j.pid, N: s.N, k: s.k, hc: s.c, on: j.nm }); return; } }
-  // joining by code: take the seat that is offered
-  if (NET.auto && !NET.join) { const h = all.find(b => goodSeek(b.seek)); if (h) { NET.join = h.seek.g; NET.joinAt = Date.now(); netPub(); } NET.full = !h && all.some(b => b.gm && b.gm.w !== NET.pid && b.gm.h !== NET.pid); }
+  // joining by code: take the seat that is offered, or go back to my own game that is still running
+  if (NET.auto && !NET.join) {
+    const h = all.find(b => goodSeek(b.seek)); NET.games = liveHere(all); NET.over = !NET.games.length && all.some(b => goodGame(b.gm) && !!b.gm.dn);
+    if (h) { NET.join = h.seek.g; NET.joinAt = Date.now(); netPub(); }
+    else { const x = NET.games.find(x => seatOf(x.R, NET.pid)); if (x) { const st = seatOf(x.R, NET.pid); netRestore(x.R, st, x.nm[x.R[otherSeat(st)]], false); netHear(); return; } }
+  }
   if (NET.join) {
     const h = all.find(b => b.gm && b.gm.g === NET.join && b.gm.h === b.pid);
-    if (h) { const G = h.gm; if (G.w === NET.pid && [9, 13, 19].includes(G.N) && G.k === 6.5 && (G.hc === 1 || G.hc === 2)) { netStart({ g: G.g, h: G.h, w: G.w, N: G.N, k: G.k, hc: G.hc, on: h.nm }); netHear(); return; } NET.join = null; netPub(); }
+    if (h) { const G = h.gm; if (G.w === NET.pid && goodGame(G)) { netStart({ g: G.g, h: G.h, w: G.w, N: G.N, k: G.k, hc: G.hc, on: h.nm }); netHear(); return; } NET.join = null; netPub(); }
     else if (Date.now() - NET.joinAt > 15000) { NET.join = null; netPub(); }
   }
-  const G = foe.net; if (G) { const same = all.filter(b => b.pid === G.opp), b = same.find(x => x.gm && x.gm.g === G.g) || same[0]; NET.oppHere = !!b; NET.oppLeft = !!b && !(b.gm && b.gm.g === G.g) && G.seen; if (b) { if (b.nm !== G.on) { G.on = cleanName(b.nm); save(); } if (b.gm && b.gm.g === G.g) { G.seen = true; netSync(G, b.gm); } } }
+  if (foe.net) netGame(foe.net, all, inRoom.filter(p => p.presence.bdk.pid === NET.pid && !p.sameTab).map(p => p.presence.bdk));
   netRender();
 }
-function netRebuild(list) { // put the board back to a given list of moves
-  const f = foe; NET.quiet = true; try { newGame(N, komi, f); for (const v of list) { if (phase !== 'play') break; if (v === N * N) pass(); else play(v); } } finally { NET.quiet = false; }
-}
-function netSync(G, R) {
-  if (phase === 'done') return;
-  const L = dec2(R.m, N * N); if (!L || L.length > 1000 || !Number.isInteger(R.e)) return;
-  const mine = moves.map(m => (m.loc < 0 ? N * N : m.loc)), prefix = (a, b) => a.length <= b.length && a.every((v, i) => v === b[i]);
-  let changed = false;
-  if (R.e === G.e + 1 && prefix(L, mine) && ((G.ask && G.ask.e === R.e && L.length === G.ask.to) || (phase === 'score' && L.length === mine.length - 2))) { // my take-back was allowed, or play resumes
-    netRebuild(L); Object.assign(G, { e: R.e, ask: null, no: '', dv: 0, ok: -1 }); changed = true;
-  } else if (R.e === G.e && L.length > mine.length && prefix(mine, L)) {
-    for (let i = mine.length; i < L.length; i++) { // only the opponent's own moves, one at a time, and only legal ones
-      if (!netTurn()) break; const n = moves.length; NET.quiet = true; try { if (L[i] === N * N) pass(); else { viewK = null; play(L[i]); } } finally { NET.quiet = false; } if (moves.length === n) break; changed = true; }
-    if (changed) { G.ask = null; pending = -1; }
+// Everything said about the game on my board. own: my other open pages of the same game
+function netGame(G, all, own) {
+  const my = seatOf(G, NET.pid) || 'h', his = otherSeat(my), inG = all.filter(b => goodGame(b.gm) && b.gm.g === G.g).sort((a, b) => svOf(b.gm) - svOf(a.gm)); G.sv = G.sv || 0;
+  for (const b of own) if (goodGame(b.gm) && b.gm.g === G.g) netSync(G, b.gm, true);
+  let here = all.filter(b => b.pid === G.opp);
+  // The other player back from a new browser or phone: at once if the old page is gone, otherwise only if I say so
+  if (!G.lost) {
+    const c = inG.find(b => b.pid !== G.opp && b.gm[his] === b.pid && b.pid !== G.nx && (svOf(b.gm) > G.sv || (svOf(b.gm) === G.sv && !here.length && !(G.out || []).includes(b.pid))));
+    if (c && !here.length) { netAccept(c); here = all.filter(b => b.pid === G.opp); } else NET.knock = c ? { pid: c.pid, nm: cleanName(c.nm) } : null;
+  } else NET.knock = null;
+  // Does the other player still count me in? A higher sv without me means that I went on somewhere else
+  const top = inG.find(b => b.pid === G.opp);
+  if (top) {
+    const R = top.gm, was = JSON.stringify([G.lost, G.wait, G.denied]);
+    if (R[my] === NET.pid && svOf(R) >= G.sv) { G.sv = svOf(R); G.lost = G.wait = G.denied = false; }
+    else if (R[my] !== NET.pid && svOf(R) >= G.sv) { G.lost = true; G.wait = false; G.sv = svOf(R); }
+    else if (G.wait && R.nx === NET.pid) { G.wait = false; G.lost = G.denied = true; }
+    if (was !== JSON.stringify([G.lost, G.wait, G.denied])) { NET.sig = ''; save(); render(); }
   }
-  if (R.e !== G.e) { if (changed) netShow(); return; }
+  NET.oppHere = here.length > 0; NET.oppLeft = here.length > 0 && G.seen && !here.some(b => b.gm && b.gm.g === G.g); NET.older = here.length > 0 && !here.some(b => b.bv >= NET_BUILD); NET.newer = all.some(b => Number.isInteger(b.bv) && b.bv > NET_BUILD);
+  if (here.length) { const nm = cleanName(here[0].nm); if (nm !== G.on) { G.on = nm; save(); } }
+  for (const b of here) if (goodGame(b.gm) && b.gm.g === G.g) { G.seen = true; netSync(G, b.gm, false); }
+}
+function netAccept(b) { // b sits in the other seat from now on. (Both of us may be back on new phones at once: then sv goes up once more.)
+  const G = foe.net, my = seatOf(G, NET.pid) || 'h', his = otherSeat(my); G.out = [...(G.out || []).filter(x => x !== b.pid), G.opp].slice(-6); G.opp = G[his] = b.pid; G.on = cleanName(b.nm); G.sv = Math.max(G.sv, svOf(b.gm)) + (b.gm[my] === NET.pid ? 0 : 1); G.nx = ''; NET.knock = null; netShow();
+}
+// ---- one game, two copies
+// Which copy counts? The later round (an allowed take-back or a resumed game starts a new one), then the longer list of
+// moves. Same length but different: the copy of the player who did not make the move that differs, since that player has
+// already seen it. Both phones apply the same rule, so whatever got lost on the way, they end up with the same game.
+function netNewer(e, L, G, mine, own) {
+  if (e !== G.e) return e > G.e;
+  let d = 0; while (d < L.length && d < mine.length && L[d] === mine[d]) d++;
+  if (d === L.length) return false;
+  if (d === mine.length || L.length !== mine.length) return L.length > mine.length;
+  return own ? enc2(L) > enc2(mine) : (d % 2 ? 2 : 1) === foe.human;
+}
+function netAdopt(G, e, L, mine) { // false: that list is not a legal game, so mine stays
+  const key = G.g + e + '|' + enc2(L); if (NET.bad === key) return false;
+  const more = phase === 'play' && mine.length < L.length && mine.every((v, i) => v === L[i]), keep = new Set(dead), set = x => { NET.quiet = true; try { x(); } finally { NET.quiet = false; } };
+  set(() => { viewK = null; if (more) netReplay(L.slice(mine.length)); else { newGame(N, komi, foe); netReplay(L); } });
+  if (mvCode() !== enc2(L)) { NET.bad = key; set(() => { newGame(N, komi, foe); netReplay(mine); }); dead = keep; return false; }
+  if (!more || e !== G.e) Object.assign(G, { dv: 0, ok: -1, no: '' }); G.e = e; G.ask = null; pending = -1; return true;
+}
+function netRebuild(L) { NET.quiet = true; try { newGame(N, komi, foe); netReplay(L); } finally { NET.quiet = false; } } // put the board back to a given list of moves
+function netSync(G, R, own) {
+  if (phase === 'done' || R.N !== N) return;
+  const L = dec2(R.m, N * N); if (!L || L.length > 1000) return;
+  let mine = gameList(), changed = false;
+  if (typeof R.dn === 'string' && /^(R[12]|-?\d{1,3}(\.\d)?)$/.test(R.dn)) { // finished over there
+    if (!L.every((v, i) => v === mine[i]) && !netAdopt(G, R.e, L, mine)) return; const d = dec2(R.dd, N * N - 1); if (d && phase === 'score') dead = new Set(d.filter(i => board[i])); netEnd(R.dn); return;
+  }
+  if (netNewer(R.e, L, G, mine, own)) { if (!netAdopt(G, R.e, L, mine)) return; changed = true; }
+  if (own || R.e !== G.e) { if (changed) netShow(); return; }
   if (G.ask && R.no === G.ask.id) { G.ask = null; NET.note = 'onDeclined'; NET.noteAt = moves.length; changed = true; }
   const a = R.ask; NET.asked = a && typeof a === 'object' && a.e === G.e + 1 && typeof a.id === 'string' && a.id !== G.no && Number.isInteger(a.to) && a.to >= 0 && a.to < moves.length && moves[a.to].pla !== foe.human && moves.length - a.to <= 2 ? a : null;
   if (R.rs === 3 - foe.human) { netEnd('R' + foe.human); return; }
@@ -4534,34 +4633,61 @@ function netSync(G, R) {
   }
   if (changed) netShow();
 }
+// Has the other side got my latest move? If it takes long, say so and push again
+function netTick() {
+  const G = foe.net, on = netLive() && NET.room && NET.oppHere && !NET.oppLeft && !G.lost && !G.wait, m = on ? mvCode() : '';
+  const behind = on && !NET.peers.some(p => { const b = p.presence && p.presence.bdk, R = b && b.pid === G.opp && b.gm; return R && R.g === G.g && (R.e > G.e || (R.e === G.e && typeof R.m === 'string' && R.m.startsWith(m))); });
+  if (!behind) { NET.behind = 0; if (NET.slow) { NET.slow = false; netRender(); } return; }
+  const now = Date.now(); if (!NET.behind) NET.behind = now; else if (now - NET.behind > 5000) { if (!NET.slow) { NET.slow = true; netRender(); } if (NET.room.poke && now - NET.poked > 9000) { NET.poked = now; NET.room.poke(); } }
+}
+setInterval(netTick, 1500);
 function netShow() { save(); netPub(); render(); }
 function netEnd(r) { snap(); result = r; phase = 'done'; pending = -1; viewK = null; NET.asked = null; if (foe.net) foe.net.ask = null; try { const a = JSON.parse(localStorage.getItem('baduk-ai') || '{}'); AI.hints = !!a.hints; AI.terr = !!a.terr; AI.review = a.review === undefined ? true : !!a.review; } catch (_) {} aiButtons(); netShow(); }
 // ---- what the player does
-function netUndo() { const G = foe.net; if (phase !== 'play' || G.ask) return; let k = moves.length - 1; while (k >= 0 && moves[k].pla !== foe.human) k--; if (k < 0) { msg(t('onNothing'), false, true); return; } G.ask = { id: netId(5), e: G.e + 1, to: k }; NET.note = ''; netShow(); }
+// what the line above the board says when the online game needs attention
+function netLine() {
+  const G = foe.net; if (!G || phase === 'done') return ''; if (G.lost) return G.denied ? t('onNoLet', oppName()) : t('onMoved'); if (NET.state === 'conn') return t('onLostC'); if (NET.state !== 'on') return '';
+  if (G.wait) return NET.oppHere ? t('onLetWait', oppName()) : t('onAwayF', oppName()); if (NET.knock) return t('onKnock', NET.knock.nm || oppName()) + t('onBelow'); if (NET.asked) return t('onAsk', oppName()) + t('onBelow');
+  if ((!NET.oppHere || NET.oppLeft) && NET.settled) return NET.mode === 'code' && codeLink() ? t('onAway', oppName()) : t('onAwayF', oppName());
+  return NET.slow ? t('onSending') : '';
+}
+const netOut = () => !!foe.net && (!!foe.net.lost || !!foe.net.wait);
+function netUndo() { const G = foe.net; if (phase !== 'play' || G.ask || netOut()) return; let k = moves.length - 1; while (k >= 0 && moves[k].pla !== foe.human) k--; if (k < 0) { msg(t('onNothing'), false, true); return; } G.ask = { id: netId(5), e: G.e + 1, to: k }; NET.note = ''; netShow(); }
 function netAnswer(yes) { const G = foe.net, a = NET.asked; NET.asked = null; if (!a) return; if (yes) { const L = moves.slice(0, a.to).map(m => (m.loc < 0 ? N * N : m.loc)); netRebuild(L); G.e = a.e; G.dv = 0; G.ok = -1; G.ask = null; } else G.no = a.id; netShow(); }
-function netResume() { const G = foe.net, L = moves.slice(0, -2).map(m => (m.loc < 0 ? N * N : m.loc)); netRebuild(L); Object.assign(G, { e: G.e + 1, dv: 0, ok: -1, ask: null }); netShow(); }
-function netAgree() { const G = foe.net; G.ok = G.dv; netShow(); netHear(); }
-function netDead() { const G = foe.net; G.dv++; G.ok = -1; G.oppOk = false; netShow(); }
+function netResume() { if (netOut()) return; const G = foe.net, L = moves.slice(0, -2).map(m => (m.loc < 0 ? N * N : m.loc)); netRebuild(L); Object.assign(G, { e: G.e + 1, dv: 0, ok: -1, ask: null }); netShow(); }
+function netAgree() { if (netOut()) return; const G = foe.net; G.ok = G.dv; netShow(); netHear(); }
+function netDead() { if (netOut()) return; const G = foe.net; G.dv++; G.ok = -1; G.oppOk = false; netShow(); }
+// taking a seat again
+function netClaim(x, seat) { const nm = x.nm[x.R[seat]]; if (!NET.name && nm) { NET.name = nm; try { localStorage.setItem('baduk-name', nm); } catch (_) {} } netRestore(x.R, seat, x.nm[x.R[otherSeat(seat)]], true); netHear(); }
+function netTake() { const G = foe.net; G.sv = (G.sv || 0) + 1; G.lost = G.denied = false; G.wait = true; netShow(); netHear(); } // go on here again
+function netBack(o) { // the unfinished game kept on this phone
+  const seat = seatOf(o.gm, NET.pid); if (!seat) { setOld(null); netRender(); return; } NET.code = o.c || ''; netRestore(o.gm, seat, o.on, false); if (NET.mode === 'code') codeOpen(o.c); else netHear();
+}
+function netDrop() { newGame(N, 6.5, { bot: '', human: 1 }); if (NET.mode === 'code') codeClose(); else netHear(); }
 let resignT = null;
-function netResign() { if (!resignT) { resignT = setTimeout(() => { resignT = null; netRender(); }, 3000); netRender(); return; } clearTimeout(resignT); resignT = null; foe.net.rs = foe.human; netEnd('R' + (3 - foe.human)); }
+function netResign() { if (netOut()) return; if (!resignT) { resignT = setTimeout(() => { resignT = null; netRender(); }, 3000); netRender(); return; } clearTimeout(resignT); resignT = null; foe.net.rs = foe.human; netEnd('R' + (3 - foe.human)); }
 
 // ---- rooms by game code (relay.js)
 const codeOfLink = () => cleanCode((location.hash || '').slice(1));
 const codeLink = () => (/^https?:$/.test(location.protocol) ? location.origin + location.pathname + '#' + NET.code : '');
+// The address keeps the code while a game is on, so reloading, a restored tab or sharing the page leads back to the game
+const setLink = c => { if (NET.mode === 'code') try { history.replaceState(null, '', location.pathname + location.search + (c ? '#' + c : '')); } catch (_) {} };
 const codeSaved = o => { try { if (o) localStorage.setItem('baduk-host', JSON.stringify(o)); else localStorage.removeItem('baduk-host'); } catch (_) {} }; // so waiting for a friend survives a reload
 async function codeOpen(code) {
   const k = ++NET.tok; if (NET.room) { NET.room.close(); NET.room = null; }
-  Object.assign(NET, { code, state: 'conn', peers: [], oppHere: false, oppLeft: false, full: false, self: false, since: Date.now(), sent: '' }); netRender();
+  Object.assign(NET, { code, state: 'conn', peers: [], oppHere: false, oppLeft: false, self: false, games: [], over: false, settled: false, knock: null, behind: 0, slow: false, since: Date.now(), sent: '' }); setLink(code); netRender();
   let room = null; try { room = await codeRoom(code); } catch (_) {}
   if (k !== NET.tok) { if (room) room.close(); return; }
   if (!room) { NET.mode = NET.state = 'none'; netRender(); return; }
   NET.room = room;
-  room.onConnection(c => { if (NET.room !== room) return; NET.state = c ? 'on' : 'conn'; NET.since = Date.now(); netRender(); for (const w of [9000, 16000]) setTimeout(netRender, w); });
+  room.onConnection(c => { if (NET.room !== room) return; NET.state = c ? 'on' : 'conn'; NET.since = Date.now(); if (!c) NET.settled = false; else setTimeout(() => { if (NET.room === room) { NET.settled = true; netRender(); } }, 4000); netRender(); for (const w of [9000, 16000]) setTimeout(netRender, w); });
   room.onPeers(ch => { if (NET.room !== room) return; NET.peers = ch.peers; NET.self = ch.peers.some(p => p.peer === NET.pid); netHear(); });
   netPub(); netRender();
 }
-function codeClose() { NET.tok++; if (NET.room) NET.room.close(); Object.assign(NET, { room: null, code: '', seek: null, join: null, auto: false, peers: [], state: 'idle', oppHere: false, oppLeft: false, note: '' }); codeSaved(null); if (netLive() && cleanCode(foe.net.c)) codeOpen(foe.net.c); netRender(); } // an online game still on the board picks up again
-function codeJoin(code) { NET.invite = ''; NET.typed = ''; NET.seek = null; NET.join = null; NET.auto = true; NET.note = ''; codeSaved(null); codeOpen(code); }
+function codeClose() { setLink(''); NET.tok++; if (NET.room) NET.room.close(); Object.assign(NET, { room: null, code: '', seek: null, join: null, auto: false, peers: [], state: 'idle', oppHere: false, oppLeft: false, games: [], knock: null, slow: false, note: '' }); codeSaved(null); if (netLive() && cleanCode(foe.net.c)) codeOpen(foe.net.c); netRender(); } // an online game still on the board picks up again
+function codeJoin(code) {
+  if (netLive() && foe.net.c === code) { NET.invite = NET.typed = ''; codeOpen(code); return; } const o = oldGame(); if (o && o.c === code && seatOf(o.gm, NET.pid)) { NET.typed = ''; netBack(o); return; } // my own unfinished game
+  NET.invite = ''; NET.typed = ''; NET.seek = null; NET.join = null; NET.auto = true; NET.note = ''; codeSaved(null); codeOpen(code); }
 async function copyText(x, btn) {
   let ok = false; try { await navigator.clipboard.writeText(x); ok = true; } catch (_) { const a = document.createElement('textarea'); a.value = x; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); try { ok = document.execCommand('copy'); } catch (_) {} a.remove(); }
   if (ok && btn) { const was = btn.textContent; btn.textContent = t('onCopied'); setTimeout(() => { if (btn.isConnected) btn.textContent = was; }, 1800); }
@@ -4583,33 +4709,46 @@ document.addEventListener('visibilitychange', netAwake);
 // ---- the panel
 function netRender() {
   netAwake();
+  if (foe.net) { const k = netLine(); if (k !== NET.line) { NET.line = k; if (netLive() && !AC.open && viewK === null) render(); } }
   $('tabPlay').classList.toggle('ping', AC.open && ((netLive() && !netTurn()) || !!NET.invite));
   const G = foe.net, byCode = NET.mode === 'code', meet = byCode && (NET.invite || NET.auto);
   if (byCode && NET.room && !G && !NET.seek && !NET.auto) { if (!NET.closing) NET.closing = setTimeout(() => { NET.closing = 0; if (NET.room && !foe.net && !NET.seek && !NET.auto) codeClose(); }, 1200); } // left for a game of your own
   { const P = $('netPanel'), anchor = meet ? $('info') : G && (netLive() || NET.room) ? $('bPass').parentElement : null; if (anchor ? anchor.nextElementSibling !== P : P.nextElementSibling !== $('ngPanel')) { if (anchor) anchor.after(P); else $('ngPanel').before(P); } }
   const box = $('netBody'), act = document.activeElement && document.activeElement.id; if (!box || AC.open || act === 'netName' || act === 'netCode') return;
-  const wait = Date.now() - NET.since, late = NET.state === 'conn' && wait > 8000, quiet = NET.auto && wait > 15000 && !NET.join;
-  const sig = JSON.stringify([LANG, NET.mode, NET.state, NET.code, NET.auto, NET.invite, NET.full, NET.self, late, quiet, NET.seek, NET.join, NET.note, NET.noteAt === moves.length, NET.asked, NET.size, NET.side, !!resignT, phase, G || 0, NET.oppHere, NET.oppLeft, netTurn(), moveNo > 0, NET.peers.map(p => p.peer + JSON.stringify((p.presence.bdk || {}).seek || 0) + ((p.presence.bdk || {}).nm || ''))]); if (sig === NET.sig) return; NET.sig = sig;
+  const wait = Date.now() - NET.since, late = NET.state === 'conn' && wait > 8000, quiet = NET.auto && wait > 15000 && !NET.join, old = oldGame(), oldOk = !!old && !!seatOf(old.gm, NET.pid) && !(G && G.g === old.gm.g) && (byCode ? !!cleanCode(old.c) : !old.c);
+  const sig = JSON.stringify([LANG, NET.mode, NET.state, NET.code, NET.auto, NET.invite, NET.games.map(x => [x.R.g, x.R.h, x.R.w, x.free, x.nm, x.R.m.length]), NET.over, NET.self, NET.knock, NET.slow, NET.older, NET.newer, NET.settled, oldOk && old.gm.m.length, late, quiet, NET.seek, NET.join, NET.note, NET.noteAt === moves.length, NET.asked, NET.size, NET.side, !!resignT, phase, G || 0, NET.oppHere, NET.oppLeft, netTurn(), moveNo > 0, NET.peers.map(p => p.peer + JSON.stringify((p.presence.bdk || {}).seek || 0) + ((p.presence.bdk || {}).nm || '')), byCode ? 0 : liveHere(NET.peers.map(p => p.presence && p.presence.bdk).filter(b => b && typeof b === 'object' && b.pid !== NET.pid)).map(x => [x.R.g, x.free, x.nm])]); if (sig === NET.sig) return; NET.sig = sig;
   box.textContent = '';
   const E = acEl, row = (...x) => { const r = E('div', 'row'); r.style.margin = '8px 0 0'; r.append(...x); return r; }, say = (x, cls) => box.append(E('p', cls || 'hint', x));
   const B = (txt, fn, cls) => acBtn(txt, e => { const a = document.activeElement; if (a && a.tagName === 'INPUT') a.blur(); fn(e.currentTarget); }, cls); // iPhones keep the text field focused when a button is tapped
   const status = (on, txt) => { const st = E('div', 'netst'); st.append(E('i', on ? 'dotOn' : 'dotOff'), E('span', '', txt)); box.append(st); };
   const nameField = () => { const nm = E('input', 'netname'); nm.id = 'netName'; nm.maxLength = 16; nm.placeholder = t('onName'); nm.value = NET.name; nm.setAttribute('aria-label', t('onName')); nm.autocomplete = 'off'; nm.onchange = nm.onblur = () => { const v = cleanName(nm.value); if (v !== NET.name) { NET.name = v; try { localStorage.setItem('baduk-name', v); } catch (_) {} netPub(); } setTimeout(netRender, 400); }; return nm; };
   const others = NET.peers.filter(p => !(p.presence.bdk && p.presence.bdk.pid === NET.pid) && !p.sameTab && p.kind !== 'agent');
+  const tag = (b, n) => { b.dataset.n = n; return b; }, who = (nm, c) => (nm ? (LANG === 'ko' ? nm + ' 님' : nm) : BW(c)), seatC = (R, x) => (x === 'h' ? R.hc : 3 - R.hc), whoIn = (x, st) => who(x.nm[x.R[st]], seatC(x.R, st)), backAs = (x, st, cls) => tag(B(t('onBackAs', whoIn(x, st)), () => netClaim(x, st), cls), 'claim');
+  const oldCard = () => { if (!oldOk) return; const d = E('div', 'netgame'), x = E('div'), st = seatOf(old.gm, NET.pid); x.append(E('b', '', t('onOld', cleanName(old.on) || t('onAnon'), old.gm.m.length / 2)), E('small', '', old.gm.N + '×' + old.gm.N + ' · ' + BW(seatC(old.gm, st)))); d.append(x, tag(B(t('onCont'), () => netBack(oldGame() || old), 'on'), 'cont')); box.append(d); };
   const seats = words => { for (const p of others) { const b = p.presence.bdk, s = b && b.seek; if (!goodSeek(s)) continue;
     const d = E('div', 'netgame'), x = E('div'), nm = cleanName(b.nm) || t('onAnon'); x.append(E('b', '', words ? words(nm) : nm), E('small', '', t('onSeek', s.N, 6.5, 3 - s.c))); const j = B(NET.join === s.g ? t('onJoining') : t('onJoin'), () => { NET.seek = null; NET.join = s.g; NET.joinAt = Date.now(); netPub(); netRender(); netHear(); setTimeout(netHear, 15500); }, 'on'); j.disabled = NET.join === s.g; d.append(x, j); box.append(d); } };
 
   if (byCode && NET.invite) { // opened a friend's link
     say(t('onCard', showCode(NET.invite)), 'netask'); const n = nameField(); n.style.marginTop = '10px'; box.append(n);
     if (moveNo > 0 && phase !== 'done') say(t('onReplace'));
-    box.append(row(B(t('onLater'), () => { NET.invite = ''; try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {} netRender(); }), B(t('onJoin'), () => codeJoin(NET.invite), 'on'))); return;
+    box.append(row(B(t('onLater'), () => { NET.invite = ''; setLink(NET.code); netRender(); }), B(t('onJoin'), () => codeJoin(NET.invite), 'on'))); return;
   }
   if (byCode && NET.auto) { // looking for the game behind a code
     status(NET.state === 'on', NET.state !== 'on' ? (late ? t('onOffline') : t('onConn')) : NET.join ? t('onJoining') : t('onFind', showCode(NET.code)));
-    if (NET.full) say(t('onFull'), 'netask'); else if (NET.self && !others.length) say(t('onSelf'), 'netask'); else if (quiet && NET.state === 'on') say(t('onNobody'));
+    const x = NET.join ? null : NET.games[0];
+    if (x) { // the game behind this code is running: whose seat is it?
+      const k = x.R.m.length / 2; box.textContent = '';
+      if (x.free.length === 1) { const st = x.free[0]; say(t('onBackT', whoIn(x, otherSeat(st)), k), 'netask'); say(t('onBackQ')); box.append(row(backAs(x, st, 'on')), row(B(t('onCancel'), codeClose))); return; }
+      say(t('onBothT', whoIn(x, 'h'), whoIn(x, 'w'), k), 'netask'); say(t('onBothQ')); box.append(row(backAs(x, 'h')), row(backAs(x, 'w')), row(B(t('onCancel'), codeClose))); return;
+    }
+    if (NET.over) say(t('onOverC'), 'netask'); else if (NET.self && !others.length) say(t('onSelf'), 'netask'); else if (quiet && NET.state === 'on') say(t('onNobody'));
     box.append(row(B(t('onCancel'), codeClose))); return;
   }
   if (G && phase === 'done' && byCode && !NET.room) say(t('onOver'));
+  else if (G && phase !== 'done' && (G.lost || G.wait)) { // my seat is somewhere else, or not confirmed yet
+    status(false, G.denied ? t('onNoLet', oppName()) : G.lost ? t('onMoved') : NET.state !== 'on' ? (late && byCode ? t('onOffline') : t('onConn')) : NET.oppHere ? t('onLetWait', oppName()) : t('onOff', oppName())); if (G.wait && NET.older) say(t('onOlder', oppName()), 'netask');
+    box.append(G.lost && !G.denied ? row(B(t('onLeave'), netDrop), tag(B(t('onContHere'), netTake, 'on'), 'take')) : row(B(t('onLeave'), netDrop))); return;
+  }
   else if (G) {
     status(NET.oppHere && !NET.oppLeft, NET.state === 'none' ? t(byCode || NET.mode === 'none' ? 'onNoSec' : 'onNo') : NET.state === 'conn' ? (late && byCode ? t('onOffline') : t('onConn')) : NET.oppLeft ? t('onLeft', oppName()) : NET.oppHere ? t('onOn', oppName()) : t('onOff', oppName()));
     if (phase === 'done') {
@@ -4622,6 +4761,13 @@ function netRender() {
         return;
       }
     } else {
+      if (NET.newer) { say(t('onNewer'), 'netask'); box.append(row(B(t('onRefresh'), () => location.reload(), 'on'))); } else if (NET.older) say(t('onOlder', oppName()), 'netask');
+      if (NET.knock) { say(t('onKnock', NET.knock.nm || oppName()), 'netask'); box.append(row(B(t('onNoB'), () => { G.nx = NET.knock.pid; NET.knock = null; netShow(); setTimeout(() => { if (G.nx) { G.nx = ''; save(); } }, 30000); }), tag(B(t('onYes'), () => { const b = NET.peers.map(p => p.presence && p.presence.bdk).find(b => b && NET.knock && b.pid === NET.knock.pid && goodGame(b.gm)); if (b) netAccept(b); netHear(); }, 'on'), 'letin'))); }
+      if (NET.slow) say(t('onSending'));
+      if (byCode && cleanCode(G.c)) {
+        if (NET.state === 'on' && NET.settled && (!NET.oppHere || NET.oppLeft)) { say(t('onGone')); box.append(E('div', 'netcode small', showCode(G.c)), codeLink() ? row(B(t('onCopy'), b => copyText(G.c, b)), B(t('onLink'), codeShare, 'on')) : row(B(t('onCopy'), b => copyText(G.c, b), 'on'))); }
+        else say(t('onCode1', showCode(G.c)));
+      }
       if (NET.asked) { say(t('onAsk', oppName()), 'netask'); box.append(row(B(t('onNoB'), () => netAnswer(false)), B(t('onYes'), () => netAnswer(true), 'on'))); }
       else if (G.ask) say(t('onAsked')); else if (NET.note && NET.noteAt === moves.length) say(t(NET.note));
       if (phase === 'score') say(G.ok === G.dv ? t('onAgreeWait') : G.oppOk ? t('onAgreeAsk', oppName()) : '', 'netask');
@@ -4638,6 +4784,7 @@ function netRender() {
   const pick = (opts, cur, set) => { const s = E('div', 'seg'); for (const [v, l] of opts) { const b = B(l, () => { set(v); NET.sig = ''; netRender(); }, v === cur ? 'on' : ''); b.setAttribute('aria-pressed', String(v === cur)); s.append(b); } return s; };
   const setup1 = () => { const l1 = E('div', 'lbl'), l2 = E('div', 'lbl'); l1.append(E('span', '', t('board')), pick([[9, '9×9'], [13, '13×13'], [19, '19×19']], NET.size, v => NET.size = v)); l2.append(E('span', '', t('youPlay')), pick([[0, t('onRand')], [1, BW(1)], [2, BW(2)]], NET.side, v => NET.side = v)); box.append(l1, l2); };
   box.append(nameField());
+  oldCard();
   if (byCode) {
     setup1(); box.append(row(B(t('onMake'), netHost, 'on'))); if (moveNo > 0 && phase !== 'done') say(t('onEnds'));
     const h = E('p', 'netask', t('onHave')); h.style.marginTop = '18px'; box.append(h);
@@ -4647,6 +4794,8 @@ function netRender() {
     const r = E('div', 'netjoin'); r.append(ci, B(t('onJoin'), go)); box.append(r); if (NET.note === 'onBad') say(t(NET.note), 'netask'); say(t('onFree')); return;
   }
   say(t('onHere', others.length)); seats();
+  for (const x of liveHere(others.map(p => p.presence && p.presence.bdk).filter(b => b && typeof b === 'object'))) if (x.free.length === 1 && x.R.g !== (old && old.gm.g)) { // a running game with an empty seat
+    const st = x.free[0], d = E('div', 'netgame'), y = E('div'), same = x.R[st] === NET.pid; y.append(E('b', '', whoIn(x, otherSeat(st))), E('small', '', x.R.N + '×' + x.R.N + ' · ' + t('onAt', x.R.m.length / 2))); d.append(y, same ? tag(B(t('onCont'), () => { netRestore(x.R, st, x.nm[x.R[otherSeat(st)]], false); netHear(); }, 'on'), 'cont') : backAs(x, st)); box.append(d); }
   if (NET.seek) { say(t('onWait') + ' (' + NET.seek.N + '×' + NET.seek.N + ' · ' + BW(NET.seek.c) + ')', 'netask'); box.append(row(B(t('onCancel'), () => { NET.seek = null; netPub(); netRender(); }))); return; }
   setup1(); box.append(row(B(t('onHost'), netHost, 'on'))); if (moveNo > 0 && phase !== 'done') say(t('onEnds'));
 }
@@ -4654,8 +4803,10 @@ async function netConnect() {
   if (!window.claude || typeof window.claude.use !== 'function') { // not in the artifact: meet by game code
     NET.mode = canRelay() ? 'code' : 'none'; NET.state = NET.mode === 'code' ? 'idle' : 'none'; if (NET.mode === 'none') { netRender(); return; }
     const link = codeOfLink(); let h = null; try { h = JSON.parse(localStorage.getItem('baduk-host') || 'null'); } catch (_) {}
-    const mine = h && cleanCode(h.code) && goodSeek(h.seek) && Date.now() - h.at < 3 * 3600e3 ? h : null;
-    if (netLive() && cleanCode(foe.net.c)) { if (link && link !== foe.net.c) NET.invite = link; codeOpen(foe.net.c); }
+    const mine = h && cleanCode(h.code) && goodSeek(h.seek) && Date.now() - h.at < 3 * 3600e3 ? h : null, old = oldGame(), busy = moveNo > 0 && phase !== 'done';
+    if (netLive() && cleanCode(foe.net.c)) { const c = foe.net.c; if (link && link !== c) NET.invite = link; codeOpen(c); }
+    else if (link && old && old.c === link && !busy && seatOf(old.gm, NET.pid)) netBack(old);
+    else if (link && foe.net && foe.net.c === link) codeOpen(link); // finished: a rematch may be waiting
     else if (link && !(mine && mine.code === link)) NET.invite = link;
     else if (mine) { NET.seek = mine.seek; codeOpen(mine.code); }
     if (NET.invite && AC.open) setMode(false);
@@ -4666,7 +4817,7 @@ async function netConnect() {
   if (!room) { NET.state = 'none'; netRender(); return; }
   const dead1 = () => { NET.state = 'none'; NET.room = null; NET.peers = []; NET.oppHere = false; netRender(); };
   NET.room = room; NET.sent = '';
-  room.onConnection(c => { if (!NET.room) return; NET.state = c ? 'on' : 'conn'; netRender(); }, dead1);
+  room.onConnection(c => { if (!NET.room) return; NET.state = c ? 'on' : 'conn'; if (!c) NET.settled = false; else setTimeout(() => { NET.settled = true; netRender(); }, 4000); netRender(); }, dead1);
   room.onPeers(ch => { NET.peers = ch.peers.slice(); netHear(); }, dead1);
   netPub();
 }
